@@ -1,4 +1,2 @@
-.qa-profile/
-title-qa.png
-.DS_Store
-Thumbs.db
+.wrangler/
+node_modules/

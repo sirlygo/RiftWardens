@@ -57,6 +57,18 @@ svg{display:block;width:100%;height:100%}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .srow{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
 .setup-options{max-width:760px;margin:24px auto 0}
+.daily-note{max-width:760px;margin:12px auto 0;text-align:center}
+.daily-note .lbl{justify-content:center}
+.daily-note input{max-width:320px}
+.leaderboard{max-width:820px}
+.leaderboard>.note{margin:12px 0}
+.leaderboard-table,.leaderboard-account{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.leaderboard-row{display:grid;grid-template-columns:56px minmax(0,1fr) 56px 72px;gap:8px;padding:8px;border-bottom:1px solid var(--line)}
+.leaderboard-row:last-child{border-bottom:0}
+.leaderboard-row.head{color:var(--mut);font-size:13px}
+.restore-key{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:14px}
+.restore-key .lbl{grid-column:1 / -1;margin:0}
+.warden-key{display:block;margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#090807;overflow-wrap:anywhere;user-select:all}
 .hcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:16px}
 .hcard,.ccard{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--hc);border-radius:14px;padding:14px}
 .hhead{display:flex;gap:10px;align-items:center}
@@ -70,7 +82,7 @@ svg{display:block;width:100%;height:100%}
 .rel{text-align:left;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid}
 .rel span{font-size:13px;color:var(--mut)}
 .rel.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
-.go{display:flex;justify-content:center;margin:22px 0 10px}
+.go{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:22px 0 10px}
 /* intro */
 .intro{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 40%,#2d1a0b,#080605 70%)}
 .panel{max-width:620px;text-align:center;animation:fade .8s ease}
@@ -766,17 +778,72 @@ const AFFIX = ['vampiric','explosive','shielded','swift','frenzied','splitting',
 const GLYPHC = {skull:'#ece2cc',rat:'#b19a82',beast:'#c2ab8f',ghost:'#b9cbff',knight:'#a7b0ba',slime:'#93d45c',wisp:'#dcf77f',golem:'#949aa5',imp:'#ff7d3d',bat:'#a3dcff',eye:'#cfaaff',goblin:'#7fd65c',hag:'#86b591',girl:'#ffdcaa',dragon:'#a3dcff',angel:'#fff1b8',crown:'#9a77e0',void:'#cfaaff',clock:'#dcc47e',lord:'#d4504f'};
 
 let G = null, P = loadProfile();
-const UI = {modal:null, setup:null, intro:0, tab:'bosses', duel:[], flash:null};
+const UI = {modal:null, setup:null, intro:0, tab:'bosses', duel:[], flash:null, board:null, boardDay:null, boardSize:1, boardError:null, me:null, dailyStatus:null, dailySync:null, restoreKey:''};
 
 // ---------- persistence ----------
 function loadProfile(){
-  const d = {introSeen:0,beaten:[],shards:0,runs:0,wins:0,codex:[],bestiary:[],mute:0,last:null,deaths:0};
+  const d = {introSeen:0,beaten:[],shards:0,runs:0,wins:0,codex:[],bestiary:[],mute:0,last:null,deaths:0,leaderboardName:''};
   try { return Object.assign(d, JSON.parse(localStorage.getItem('rw_profile') || '{}')); } catch(e){ return d; }
 }
 function saveProfile(){ try { localStorage.setItem('rw_profile', JSON.stringify(P)); } catch(e){} }
 function save(){ if(!G || G.over) return; try { localStorage.setItem('rw_run', JSON.stringify(G)); } catch(e){} }
 function clearSave(){ try { localStorage.removeItem('rw_run'); } catch(e){} }
 function hasSave(){ try { return !!localStorage.getItem('rw_run'); } catch(e){ return false; } }
+function hasPendingDaily(){ try { return !!localStorage.getItem('rw_daily_pending'); } catch(e){ return false; } }
+
+// Shared daily standings and Rift Seals are stored by the Cloudflare Worker.
+const DAILY_API_URL = 'https://riftwardens-leaderboard.hilliardvictor.workers.dev';
+function wardenKey(){ try { return localStorage.getItem('rw_warden_key') || ''; } catch(e){ return ''; } }
+async function dailyRequest(path, data, token = wardenKey()){
+  if(!DAILY_API_URL) throw new Error('The daily leaderboard is not connected yet.');
+  const response = await fetch(DAILY_API_URL + path, {method:data ? 'POST' : 'GET', headers:{'Content-Type':'application/json', ...(token ? {'Authorization':'Bearer ' + token} : {})}, ...(data ? {body:JSON.stringify(data)} : {})});
+  const result = await response.json().catch(() => ({}));
+  if(!response.ok) throw new Error(result.error || 'The leaderboard is unavailable.');
+  return result;
+}
+async function ensureWarden(name){
+  const key = wardenKey();
+  if(key){ const me = await dailyRequest('/v1/me'); UI.me = me.player.name === name ? me.player : await dailyRequest('/v1/player/name', {name}); return {created:false}; }
+  const player = await dailyRequest('/v1/player', {name}, '');
+  localStorage.setItem('rw_warden_key', player.token);
+  UI.me = {id:player.id, name:player.name, seals:player.seals};
+  return {created:true, key:player.token};
+}
+function dailySnapshot(g){ return {runId:g.dailyRunId, day:g.dailyDate, partySize:g.partySize || g.heroes.length, floors:g.stats.floorsCleared, rounds:g.stats.rounds, kills:g.stats.kills}; }
+async function syncDaily(snapshot, final){
+  const me = await dailyRequest('/v1/me?partySize=' + snapshot.partySize);
+  if(!me.run || me.run.id !== snapshot.runId || me.run.day !== snapshot.day) throw new Error('This daily attempt can no longer be submitted.');
+  if(me.run.status === 'finished') return;
+  for(let floor = me.run.floors + 1; floor <= snapshot.floors; floor++)
+    await dailyRequest('/v1/runs/progress', {...snapshot, floors:floor});
+  if(final) await dailyRequest('/v1/runs/finish', snapshot);
+}
+function queueDailySync(snapshot, final = false){
+  if(!snapshot.runId) return;
+  if(final){
+    UI.dailyStatus = 'Submitting daily score…';
+    try { localStorage.setItem('rw_daily_pending', JSON.stringify(snapshot)); } catch(e){}
+  }
+  UI.dailySync = (UI.dailySync || Promise.resolve()).catch(() => {}).then(() => syncDaily(snapshot, final)).then(() => {
+    if(final){ UI.dailyStatus = 'Score submitted to the daily leaderboard.'; try { localStorage.removeItem('rw_daily_pending'); } catch(e){} render(); }
+  }).catch(error => {
+    if(final){ UI.dailyStatus = `Score not submitted: ${error.message}`; render(); }
+  });
+}
+async function startRankedDaily(cfg){
+  UI.modal = {title:'Connecting to the leaderboard', body:'Reserving today’s ranked run…', opts:[]}; render();
+  try {
+    const account = await ensureWarden(cfg.playerName);
+    const start = await dailyRequest('/v1/runs/start', {partySize:cfg.heroes.length});
+    if(start.day !== cfg.day || start.seed !== cfg.seed || start.mod !== cfg.mod || start.partySize !== cfg.heroes.length) throw new Error('The daily run has reset. Open Daily Endless Run again.');
+    cfg.runId = start.runId;
+    if(account.created){
+      UI.modal = {title:'Save your Warden Key', body:`<p>This key protects your leaderboard name and Rift Seals. Save it somewhere safe so you can recover them on another device.</p><code class="warden-key">${esc(account.key)}</code>`, opts:[{label:'I saved it — start run', fn:() => newRun(cfg)}]};
+      render();
+    } else { UI.modal = null; newRun(cfg); render(); }
+  } catch(error){ UI.modal = {title:'Daily run unavailable', body:`<p>${esc(error.message)}</p>`, opts:[{label:'Back to setup', fn:() => { UI.screen='setup'; }}]}; render(); }
+}
+function startConfiguredRun(cfg){ if(cfg.daily){ startRankedDaily(cfg); return 1; } newRun(cfg); }
 
 // ---------- rng ----------
 function hashSeed(s){ let h = 1779033703 ^ s.length; for(let i=0;i<s.length;i++){ h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = h<<13 | h>>>19; } return h>>>0; }
@@ -849,6 +916,8 @@ const bossPortrait = (id, g) => `<span class="raid-art raid-${id}">${spr(g)}</sp
 
 // ---------- small helpers ----------
 const item = id => ITEMS.find(i => i.id === id);
+const biomeKey = () => G.biomes[(G.floor - 1) % G.biomes.length];
+const floorBoss = () => FLOOR_BOSSES[(G.floor - 1) % FLOOR_BOSSES.length];
 const hasM = (h, id) => h.mishaps.some(m => m.id === id);
 const hasS = (h, id) => h.scars.includes(id);
 const hasR = (h, id) => h.relics.includes(id);
@@ -985,8 +1054,8 @@ function newIntent(m){
   m.intent = c;
 }
 function mkMon(def, o = {}){
-  const f = o.floor || G.floor, sc = f >= 2 ? 1 : 0, hb = f >= 3 ? 1 : 0;
-  const m = {u: G.uid++, id: def.id, name: def.name, n: def.n + (o.noScale ? 0 : sc), hp: def.hp + (o.noScale ? 0 : hb), a: def.a, it: def.it.slice(), r: def.r || 0, g: def.g, fx: def.fx || null,
+  const f = o.floor || G.floor, depth = G.daily ? Math.floor((f - 1) / 3) : 0, sc = f >= 2 ? 1 : 0, hb = f >= 3 ? 1 : 0;
+  const m = {u: G.uid++, id: def.id, name: def.name, n: def.n + (o.noScale ? 0 : sc + Math.min(2, Math.floor(depth / 2))), hp: def.hp + (o.noScale ? 0 : hb + depth), a: def.a, it: def.it.slice(), r: def.r || 0, g: def.g, fx: def.fx || null,
     sh: def.tag === 'Shadow', weak: def.weak || null, elite: !!def.elite, ct: null, intent: null, hid: false, guard: false, skip: false, charged: false, x: 0, y: 0};
   let champ = o.champ;
   if(champ === undefined) champ = !m.elite && def.id !== 'tgoblin' && rnd() < (G.mod === 'champnight' ? 1/3 : 1/8);
@@ -1000,12 +1069,12 @@ function mkMon(def, o = {}){
 }
 function placeMon(m, t){ m.x = t.x; m.y = t.y; t.mons.push(m); return m; }
 function spawnOn(t, defOrId){
-  const B = BIOMES[G.biomes[G.floor-1]];
+  const B = BIOMES[biomeKey()];
   const def = typeof defOrId === 'string' ? (B.mons.find(d => d.id === defOrId) || Object.values(BIOMES).flatMap(b => b.mons).find(d => d.id === defOrId)) : defOrId;
   if(G.enc){ const m = mkMon(def, {champ:false}); G.enc.adds.push(m); log(`${m.name} joins the fight.`, 'bad'); return m; }
   const m = placeMon(mkMon(def), t); log(`${m.name}${m.champ ? ' (Champion: ' + m.affix.join(', ') + ')' : ''} appears!`, 'bad'); return m;
 }
-function weakestDef(){ const B = BIOMES[G.biomes[G.floor-1]]; return B.mons.slice().sort((a,b) => a.n - b.n)[0]; }
+function weakestDef(){ const B = BIOMES[biomeKey()]; return B.mons.slice().sort((a,b) => a.n - b.n)[0]; }
 function findMon(u){
   if(G.enc){ if(G.enc.boss.u === u) return G.enc.boss; const a = G.enc.adds.find(m => m.u === u); if(a) return a; }
   if(G.map) for(const t of G.map) for(const m of t.mons) if(m.u === u) return m;
@@ -1165,7 +1234,7 @@ function killEnemy(m, h){
     if(h && hasR(h,'chalice')) heal(h, 1, {chalice: 1});
     if(h && h.gear.W === 'sunsteel' && m.sh) heal(h, 1);
     if(m.champ){ G.stats.champs++; giveItem(randItem('R')); }
-    if(m.elite) giveItem(randItem('R', BIOMES[G.biomes[G.floor-1]].tags));
+    if(m.elite) giveItem(randItem('R', BIOMES[biomeKey()].tags));
   }
   if(m.id === 'tgoblin'){ G.gob.done = 1; G.stats.goblins++; addGold(10); giveItem(randItem('E')); log('GOBLIN HOARD! 10 gold and an Epic treasure!', 'loot'); }
   if(m.loot){ if(m.loot.gold) { G.gold += m.loot.gold; log(`You win back ${m.loot.gold} gold.`, 'good'); } if(m.loot.item){ G.stash.push(m.loot.item); log(`You win back ${item(m.loot.item).name}.`, 'good'); } }
@@ -1260,7 +1329,7 @@ function dread(){
   G.stats.dreads++;
   const h = cur() && !cur().down ? cur() : alive()[0];
   if(k === 'quake'){ log('DREAD: Rift Quake! The unseen tiles shift and the torch shakes (-2).', 'bad'); if(!G.enc){ const fd = shuffle(G.map.filter(t => !t.rev && t.type !== 'boss')); for(let i=0;i+1<fd.length;i+=2) swapTiles(fd[i], fd[i+1]); } setTorch(G.torch - 2); }
-  else if(k === 'hunt'){ log('DREAD: Hunting Party! An Elite finds you.', 'bad'); spawnOn(G.enc ? null : tileAt(h.x, h.y), BIOMES[G.biomes[G.floor-1]].elite); }
+  else if(k === 'hunt'){ log('DREAD: Hunting Party! An Elite finds you.', 'bad'); spawnOn(G.enc ? null : tileAt(h.x, h.y), BIOMES[biomeKey()].elite); }
   else if(k === 'tide'){ log('DREAD: Black Tide! Every hero draws a Mishap.', 'bad'); G.badluck = -10; alive().forEach(x => drawMishap(x, 'the Black Tide')); G.badluck = 0; }
   else if(k === 'lights'){ log('DREAD: Lights Out! The torch drops to 1.', 'bad'); setTorch(1); }
   else if(k === 'bell'){ log('DREAD: Doom Bell!', 'bad'); addDoom(2, 'the Doom Bell'); }
@@ -1270,13 +1339,13 @@ function dread(){
 // ---------- run setup ----------
 function newRun(cfg){
   const seedStr = cfg.seed || Math.random().toString(36).slice(2, 8).toUpperCase();
-  G = {v:1, seed: seedStr, rs: hashSeed(seedStr), uid: 1, mod: cfg.mod, quick: cfg.quick, daily: !!cfg.daily,
-    floors: cfg.quick ? 2 : 3, floor: 0, heroes: [], map: null, enc: null, torch: 12, doom: 0, gold: 0, frags: 0, round: 1, cur: 0, order: [],
+  G = {v:1, seed: seedStr, rs: hashSeed(seedStr), uid: 1, mod: cfg.mod, quick: cfg.quick, daily: !!cfg.daily, dailyDate: cfg.daily ? cfg.day : null, dailyRunId: cfg.runId || null, partySize:cfg.heroes.length,
+    floors: cfg.daily ? null : cfg.quick ? 2 : 3, floor: 0, heroes: [], map: null, enc: null, torch: 12, doom: 0, gold: 0, frags: 0, round: 1, cur: 0, order: [],
     log: [], stash: [], biomes: [], fbWeak: {}, flags: {}, t: {}, gob: null, badluck: 0, riftBonus: 0, mdeck: [], ev: null, screen: 'map', over: false,
     stats: {kills:0, mishaps:0, combos:0, champs:0, goblins:0, dmg:0, rounds:0, dreads:0, floorsCleared:0, start: Date.now()},
     track: {tags:{}, torchOuts:0, downed:false, time:false}, usedEv: [], camp: null, shardsRun: 0};
   if(G.mod === 'random'){ G.mod = pick(['torchbearer','glass','pacifist','hoard','champnight']); G.randomMod = true; }
-  G.biomes = shuffle(Object.keys(BIOMES)).slice(0, 3);
+  G.biomes = shuffle(Object.keys(BIOMES)).slice(0, cfg.daily ? Object.keys(BIOMES).length : 3);
   G.mdeck = buildMishapDeck();
   cfg.heroes.forEach((s, i) => {
     const h = {id: i, name: s.name || ['Bram','Ilsa','Corvin','Nessa'][i], race: s.race, gender: heroGender(s), cls: s.cls, color: COLORS[i], hp: 6, lvl: 1, xp: 0,
@@ -1304,7 +1373,8 @@ const MODS = {
 
 function startFloor(){
   G.floor++; G.enc = null; G.round = 1; G.t = {}; G.ev = null; G.screen = 'map';
-  const bk = G.biomes[G.floor - 1], B = BIOMES[bk];
+  if(G.daily && G.floor > 1 && (G.floor - 1) % G.biomes.length === 0) G.usedEv = [];
+  const bk = biomeKey(), B = BIOMES[bk];
   G.fbWeak[G.floor] = pick(B.tags.concat(TAG4));
   B.tags.forEach(t => G.track.tags[t] = (G.track.tags[t] || 0) + 1);
   const cells = [];
@@ -1337,7 +1407,7 @@ function startFloor(){
   G.gob = (rnd() < .33 || partyR('goblinmap')) ? {at: ri(2, 4)} : null;
   const elves = G.heroes.filter(h => h.race === 'elf').length;
   if(elves){ const fd = shuffle(cells.filter(t => !t.rev && t.type !== 'boss')).slice(0, 2 * elves); fd.forEach(t => t.rev = true); log('Elven eyes pick out the shape of the dark ahead.'); }
-  const FB = FLOOR_BOSSES[G.floor - 1];
+  const FB = floorBoss();
   log(`FLOOR ${G.floor}: ${B.name}. Somewhere below waits ${FB.name}, ${FB.var[bk]}.`, 'lore');
   if(G.floor === 1) codex('heartforge');
   G.order = G.heroes.map((h, i) => ({i, b: 0}));
@@ -1475,7 +1545,7 @@ function tryMove(t){
 function onReveal(t, h){
   const ms = liveMons(t);
   if(ms.length) log(`${h.name} uncovers ${ms.map(m => m.name + (m.champ ? ' (Champion)' : m.elite ? ' (Elite)' : '')).join(', ')}!`, 'bad');
-  else if(t.type === 'boss') log(`${h.name} finds the lair of ${FLOOR_BOSSES[G.floor-1].name}. Search it to begin the fight.`, 'lore');
+  else if(t.type === 'boss') log(`${h.name} finds the lair of ${floorBoss().name}. Search it to begin the fight.`, 'lore');
   else if(t.type === 'chest') log('A chest!');
   else if(t.type === 'shrine') log('A cold shrine, still faintly warm at its heart.');
   else if(t.type === 'event' || t.type === 'echo') log('Something waits here. Search to look closer.', 'lore');
@@ -1488,10 +1558,10 @@ function onEnter(t, h){
   if(t.type === 'trap' && t.armed) springTrap(t, h);
 }
 function hazard(h){
-  const B = BIOMES[G.biomes[G.floor-1]];
+  const B = BIOMES[biomeKey()];
   if(h.gear.A === 'cinderplate' || h.gear.T === 'plaguemask' || hasS(h,'pegleg')){ log(`${B.hazard[0]}: ${h.name} is unbothered.`); return; }
   const r = roll(h, {});
-  if(r.tot < 2){ hurtHero(h, 1, {pierce: true, why: B.hazard[0]}); if(G.biomes[G.floor-1] === 'mire' || G.biomes[G.floor-1] === 'frost') h.moves = 0; }
+  if(r.tot < 2){ hurtHero(h, 1, {pierce: true, why: B.hazard[0]}); if(biomeKey() === 'mire' || biomeKey() === 'frost') h.moves = 0; }
   else log(`${B.hazard[1]}. ${h.name} steps clear.`);
 }
 function springTrap(t, h){
@@ -1508,11 +1578,11 @@ function springTrap(t, h){
 function interactInfo(h){
   if(G.enc || h.down) return null;
   const t = tileAt(h.x, h.y), blocked = liveMons(t).some(m => m.id !== 'tgoblin');
-  if(t.type === 'stairs') return {label: G.floor >= G.floors ? 'Climb to Camp, then the Rift Gate' : 'Descend to Camp', fn: () => toCamp(), free: 1};
+  if(t.type === 'stairs') return {label: !G.daily && G.floor >= G.floors ? 'Climb to Camp, then the Rift Gate' : 'Descend to Camp', fn: () => toCamp(), free: 1};
   if(blocked) return {label: 'Search (monsters in the way)', dis: 1};
-  if(t.type === 'boss') return {label: `Challenge ${FLOOR_BOSSES[G.floor-1].name}`, fn: () => startFloorBoss(), free: 1};
+  if(t.type === 'boss') return {label: `Challenge ${floorBoss().name}`, fn: () => startFloorBoss(), free: 1};
   if(t.done) return null;
-  if(t.type === 'chest') return {label: 'Open the chest', fn: () => { t.done = true; t.type = 'opened'; const g = Math.max(0, ri(1, 3) - (partyR('compass') ? 1 : 0)); addGold(g); log(`${h.name} opens the chest: ${g} gold.`, 'loot'); giveItem(randItem(lootRarity(), BIOMES[G.biomes[G.floor-1]].tags), h); if(rnd() < .4) giveCons(h, pick(Object.keys(CONSUMABLES))); }};
+  if(t.type === 'chest') return {label: 'Open the chest', fn: () => { t.done = true; t.type = 'opened'; const g = Math.max(0, ri(1, 3) - (partyR('compass') ? 1 : 0)); addGold(g); log(`${h.name} opens the chest: ${g} gold.`, 'loot'); giveItem(randItem(lootRarity(), BIOMES[biomeKey()].tags), h); if(rnd() < .4) giveCons(h, pick(Object.keys(CONSUMABLES))); }};
   if(t.type === 'shrine') return {label: 'Kneel at the shrine', fn: () => shrineModal(h, t), free: 1};
   if(t.type === 'event' || t.type === 'echo') return {label: 'Investigate', fn: () => { G.ev = {id: t.ev, i: G.map.indexOf(t), h: h.id}; }, free: 1};
   if(t.type === 'door') return (h.pack.includes('key') || h.cls === 'rogue') ? {label: 'Open the locked door', fn: () => openDoor(h, t)} : {label: 'Locked (needs a Key or a Rogue)', dis: 1};
@@ -1711,8 +1781,9 @@ function doArena(h, a){ a.fn(); if(!a.free) h.acted = true; after(); }
 
 // ---------- floor bosses ----------
 function startFloorBoss(){
-  const FB = FLOOR_BOSSES[G.floor - 1], bk = G.biomes[G.floor - 1], n = G.heroes.length;
-  const b = {u: G.uid++, id: FB.id, name: `${FB.name}, ${FB.var[bk]}`, n: FB.def + (bk === 'foundry' ? 1 : 0), hp: FB.hp[0] + FB.hp[1]*n, a: 2, g: FB.g, boss: true, ct: null,
+  const FB = floorBoss(), bk = biomeKey(), n = G.heroes.length;
+  const depth = G.daily ? Math.floor((G.floor - 1) / 3) : 0;
+  const b = {u: G.uid++, id: FB.id, name: `${FB.name}, ${FB.var[bk]}`, n: FB.def + (bk === 'foundry' ? 1 : 0) + Math.min(2, Math.floor(depth / 2)), hp: FB.hp[0] + FB.hp[1]*n + depth * 2, a: 2, g: FB.g, boss: true, ct: null,
     it: FB.id === 'sera' ? ['a1','k','a2'] : FB.id === 'colossus' ? ['a2','g','a3'] : ['a2','a1','g','f'], intent: null, hid: false, guard: false, skip: false, charged: false};
   if(FB.id === 'marek' && G.flags.journal === 'burn') b.hp += 2;
   if(bk === 'mire' && FB.id === 'colossus') b.hp += 2;
@@ -1791,7 +1862,7 @@ function floorBossPhase(){
 function checkPhase(){
   const e = G.enc, b = e.boss, f = b.hp / b.max;
   if(e.kind === 'floor'){
-    if(e.phase === 1 && f <= .5){ e.phase = 2; const FB = FLOOR_BOSSES[G.floor - 1]; log(`${b.name}: ${FB.mid}`, 'boss'); log(`PHASE 2. ${FB.p2}`, 'boss'); sfx('boss'); if(e.id === 'colossus'){ b.plates = []; if(G.flags.flame === 'watch'){ e.d.charging = 1; log('It remembers you. The Overload comes NEXT round. Brace!', 'warn'); } } if(e.id === 'marek') e.adds.forEach(a => a.skip = true); UI.flash = 'PHASE 2'; }
+    if(e.phase === 1 && f <= .5){ e.phase = 2; const FB = floorBoss(); log(`${b.name}: ${FB.mid}`, 'boss'); log(`PHASE 2. ${FB.p2}`, 'boss'); sfx('boss'); if(e.id === 'colossus'){ b.plates = []; if(G.flags.flame === 'watch'){ e.d.charging = 1; log('It remembers you. The Overload comes NEXT round. Brace!', 'warn'); } } if(e.id === 'marek') e.adds.forEach(a => a.skip = true); UI.flash = 'PHASE 2'; }
     return;
   }
   if(e.id === 'lyra' || e.id === 'warden') { if(e.id === 'warden'){ const np = f <= .34 ? 3 : f <= .67 ? 2 : 1; if(np > e.phase){ e.phase = np; if(np === 2) log(`The First Warden: ${RAIDS.warden.mid}`, 'boss'); log(`PHASE ${np}. ${np === 3 ? 'Fast patterns: the last step is hidden.' : 'Tricky patterns.'}`, 'boss'); UI.flash = 'PHASE ' + np; } } return; }
@@ -1803,7 +1874,7 @@ function halfDmg(){ const e = G.enc; if(!e) return false; if(e.id === 'aldric' &
 function bossDefeated(){
   const e = G.enc, b = e.boss;
   if(e.kind === 'floor'){
-    const FB = FLOOR_BOSSES[G.floor - 1];
+    const FB = floorBoss();
     log(`${b.name}: ${FB.die}`, 'boss'); log(`REVEAL: ${FB.reveal}`, 'lore');
     codex(FB.id === 'marek' ? 'marek' : FB.id === 'sera' ? 'plague' : 'core');
     G.heroes.forEach(h => gainXP(h, 5)); addGold(4); G.shardsRun += 2;
@@ -1817,6 +1888,7 @@ function bossDefeated(){
     G.order = G.heroes.map((h, i) => ({i, b: 0})).filter(o => !G.heroes[o.i].down && o.i !== G.cur);
     beginTurn(cur(), false);
     G.stats.floorsCleared++;
+    if(G.daily) queueDailySync(dailySnapshot(G));
     save(); render();
     return;
   }
@@ -2026,6 +2098,7 @@ function finishRun(title, text){
   P.shards += G.shardsRun + (G.randomMod ? 2 : 0);
   saveProfile(); clearSave();
   G.endTitle = title; G.endText = text; G.screen = 'end'; UI.modal = null; G.ev = null;
+  if(G.daily) queueDailySync(dailySnapshot(G), true);
   sfx(G.won ? 'level' : 'boss'); render();
 }
 
@@ -2060,7 +2133,7 @@ function toCamp(){
 function makeDraft(){
   const rp = relicPool();
   return [
-    {k: 'gear', id: randItem(rnd() < .4 ? 'E' : 'R', BIOMES[G.biomes[G.floor-1]].tags)},
+    {k: 'gear', id: randItem(rnd() < .4 ? 'E' : 'R', BIOMES[biomeKey()].tags)},
     {k: 'relic', id: rp.length ? pick(rp) : 'shell'},
     {k: 'cons', id: pick(['heal','oil','luck','bomb','antidote'])}
   ];
@@ -2078,7 +2151,7 @@ function leaveCamp(){
   if(lv.length && !UI.confirmLeave){ UI.confirmLeave = 1; UI.modal = {title: 'Unspent levels', body: `${lv.map(h => h.name).join(', ')} can still level up. Leave anyway?`, opts: [{label: 'Stay and level up', fn: () => { UI.confirmLeave = 0; }}, {label: 'Leave Camp', fn: () => { leaveCamp(); }}]}; return; }
   UI.confirmLeave = 0;
   G.camp = null;
-  if(G.floor >= G.floors){ G.screen = 'gate'; G.gate = {chosen: null}; save(); render(); return; }
+  if(!G.daily && G.floor >= G.floors){ G.screen = 'gate'; G.gate = {chosen: null}; save(); render(); return; }
   startFloor(); render();
 }
 
@@ -2104,7 +2177,7 @@ Object.assign(EV, {
     ['Relight it', 'Spend 3 torch: Fragment and the relic Ember of Aldric.', () => { setTorch(G.torch - 3); frag('aldric'); giveRelic(H(), 'aldricEmber'); }, () => G.torch >= 4]]},
   weeping: {t: 'The Weeping Statue', x: 'A Warden in stone, cheeks wet with something that is not water.', o: [
     ['Take its tear', 'A Rare trinket, but you are Marked by the Rift.', () => { giveItem(randItem('R'), H()); drawMishap(H(), 'the statue', 'markrift'); }],
-    ['Pray (4+)', 'Heal 2 each. Fail: a monster wakes.', () => { if(ok(4)) alive().forEach(h => heal(h, 2)); else spawnOn(evTile(), pick(BIOMES[G.biomes[G.floor-1]].mons)); }],
+    ['Pray (4+)', 'Heal 2 each. Fail: a monster wakes.', () => { if(ok(4)) alive().forEach(h => heal(h, 2)); else spawnOn(evTile(), pick(BIOMES[biomeKey()].mons)); }],
     ['Leave', '+1 XP.', () => gainXP(H(), 1)]]},
   well: {t: 'The Voice at the Well', x: 'A child\'s voice drifts up from a dry well. "Is someone there? Is it morning yet?"', o: [
     ['Answer kindly', 'Everyone heals 1. The Voice remembers.', () => { alive().forEach(h => heal(h, 1)); G.flags.lyra = (G.flags.lyra || 0) + 1; log('"You sound like Papa used to. Before."', 'lore'); }],
@@ -2202,13 +2275,14 @@ function chooseEvent(i){
 // ---------- render ----------
 function render(){
   const root = $('#app');
-  if(G && G.biomes && G.floor && G.screen !== 'end'){ const pal = BIOMES[G.biomes[Math.max(0, G.floor-1)]].pal; root.style.cssText = `--bg:${pal.bg};--tile:${pal.tile};--rev:${pal.rev};--acc:${pal.acc};--ink:${pal.ink}`; }
+  if(G && G.biomes && G.floor && G.screen !== 'end'){ const pal = BIOMES[biomeKey()].pal; root.style.cssText = `--bg:${pal.bg};--tile:${pal.tile};--rev:${pal.rev};--acc:${pal.acc};--ink:${pal.ink}`; }
   else root.style.cssText = '';
   const s = !G ? (UI.screen || 'title') : G.screen;
   let html = '';
   if(!G && s === 'title') html = vTitle();
   else if(!G && s === 'setup') html = vSetup();
   else if(!G && s === 'characters') html = vCharacters();
+  else if(!G && s === 'leaderboard') html = vLeaderboard();
   else if(!G && s === 'intro') html = vIntro();
   else if(!G && s === 'codex') html = vCodex();
   else if(s === 'map') html = vGame();
@@ -2224,19 +2298,21 @@ function vTitle(){
   return `<section class="title"><div class="emb">${Array.from({length: 18}, (_, i) => `<i style="--d:${(i*0.37)%5}s;--x:${(i*53)%100}%"></i>`).join('')}</div>
   <div class="tcard"><div class="torch">${spr('flame')}</div><h1>Rift Wardens</h1><p class="sub">Hollow Deep</p>
   <p class="blurb">A co-op roguelike dungeon crawl for 1 to 4 heroes on one screen. Descend three floors, keep the torch alive, and face whatever the Rift Gate decides you deserve.</p>
-  <div class="tbtns"><button class="btn big" data-a="setup">New Run</button>
+  <div class="tbtns"><button class="btn big" data-a="newsetup">New Run</button>
   ${hasSave() ? '<button class="btn big alt" data-a="continue">Continue</button>' : ''}
-  <button class="btn" data-a="daily">Daily Run</button><button class="btn" data-a="codex">Codex &amp; Boss Gallery</button><button class="btn" data-a="howto">How to Play</button>
+  ${hasPendingDaily() ? '<button class="btn alt" data-a="retryDaily">Retry daily score</button>' : ''}
+  <button class="btn" data-a="daily">Daily Endless Run</button><button class="btn" data-a="leaderboard">Daily Leaderboard</button><button class="btn" data-a="codex">Codex &amp; Boss Gallery</button><button class="btn" data-a="howto">How to Play</button>
   <button class="btn ghost" data-a="mute">${P.mute ? 'Sound off' : 'Sound on'}</button></div>
-  <p class="meta">Ember Shards ${P.shards} · Runs ${P.runs} · Wins ${P.wins} · Raid bosses beaten ${P.beaten.filter(b => RAIDS[b]).length}/15</p></div></section>`;
+  <p class="meta">Ember Shards ${P.shards} · Runs ${P.runs} · Wins ${P.wins} · Raid bosses beaten ${P.beaten.filter(b => RAIDS[b]).length}/15</p>${UI.dailyStatus ? `<p class="note">${esc(UI.dailyStatus)}</p>` : ''}</div></section>`;
 }
 function vSetup(){
   const S = UI.setup;
-  return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="title">Back</button><h2>Prepare your run</h2><span></span></header>
+  return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="title">Back</button><h2>${S.daily ? 'Daily Endless Run' : 'Prepare your run'}</h2><span></span></header>
   <div class="srow setup-options"><div><div class="lbl">Heroes (hot-seat)</div><div class="chips">${[1,2,3,4].map(n => `<button class="chip ${S.n === n ? 'on' : ''}" data-a="sn" data-v="${n}">${n}</button>`).join('')}</div></div>
-  <div><div class="lbl">Run modifier</div><div class="chips">${Object.entries(MODS).map(([k, m]) => `<button class="chip ${S.mod === k ? 'on' : ''}" data-a="smod" data-v="${k}" title="${esc(m[1])}">${m[0]}</button>`).join('')}</div><p class="note">${esc(MODS[S.mod][1])}</p></div>
-  <div><div class="lbl">Length</div><div class="chips"><button class="chip ${!S.quick ? 'on' : ''}" data-a="squick" data-v="0">Full (3 floors)</button><button class="chip ${S.quick ? 'on' : ''}" data-a="squick" data-v="1">Quick (2 floors)</button></div></div>
-  <div><div class="lbl">Seed (optional)</div><input data-in="seed" value="${esc(S.seed)}" placeholder="random" maxlength="12" aria-label="Seed"></div></div>
+  <div><div class="lbl">Run modifier</div><div class="chips">${S.daily ? `<span class="chip on">${esc(MODS[S.mod][0])}</span>` : Object.entries(MODS).map(([k, m]) => `<button class="chip ${S.mod === k ? 'on' : ''}" data-a="smod" data-v="${k}" title="${esc(m[1])}">${m[0]}</button>`).join('')}</div><p class="note">${esc(MODS[S.mod][1])}</p></div>
+  <div><div class="lbl">Length</div><div class="chips">${S.daily ? '<span class="chip on">Endless</span>' : `<button class="chip ${!S.quick ? 'on' : ''}" data-a="squick" data-v="0">Full (3 floors)</button><button class="chip ${S.quick ? 'on' : ''}" data-a="squick" data-v="1">Quick (2 floors)</button>`}</div></div>
+  <div><div class="lbl">${S.daily ? 'Daily seed (UTC)' : 'Seed (optional)'}</div><input data-in="seed" value="${esc(S.seed)}" placeholder="random" maxlength="24" aria-label="Seed" ${S.daily ? 'readonly' : ''}></div></div>
+  ${S.daily ? `<div class="daily-note"><label class="lbl" for="leaderboard-name">Leaderboard name</label><input id="leaderboard-name" data-in="leaderboardName" value="${esc(S.playerName)}" maxlength="20" aria-label="Leaderboard name"><p class="note">Each party size has its own daily leaderboard. Clear as many floors as you can, then bank your score at Camp or play until you fall. The top three in each bracket earn Rift Seals for future cosmetics.</p></div>` : ''}
   <div class="go"><button class="btn big" data-a="characters">Continue</button></div></section>`;
 }
 function vCharacters(){
@@ -2247,7 +2323,7 @@ function vCharacters(){
     <p class="note">${esc(RACES[h.race].trait)}. <i>Drawback: ${esc(RACES[h.race].draw)}.</i> ${esc(RACES[h.race].hook)}</p>
     <div class="lbl">Class</div><div class="chips">${Object.entries(CLASSES).map(([k, c]) => `<button class="chip class-choice ${h.cls === k ? 'on' : ''}" data-a="scls" data-v="${i}:${k}">${spr(c.g, '#e8cc9d')}${c.name}</button>`).join('')}</div>
     <p class="note">${esc(CLASSES[h.cls].role)}. Move ${CLASSES[h.cls].move}. Starts with ${esc(SKILLS[CLASSES[h.cls].starter].name)}: ${esc(SKILLS[CLASSES[h.cls].starter].desc)}</p>
-    <div class="lbl">Starting relic <button class="mini" data-a="reroll" data-v="${i}" ${P.shards < 1 ? 'disabled' : ''}>Reroll (1 Shard)</button></div>
+    <div class="lbl">Starting relic ${S.daily ? '' : `<button class="mini" data-a="reroll" data-v="${i}" ${P.shards < 1 ? 'disabled' : ''}>Reroll (1 Shard)</button>`}</div>
     <div class="relics">${h.offers.map(r => `<button class="rel ${h.relic === r ? 'on' : ''}" data-a="srelic" data-v="${i}:${r}"><b>${esc(RELICS[r].name)}</b><span>${esc(RELICS[r].desc)}</span></button>`).join('')}</div></div>`;
   return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="setup">Back</button><h2>Gather your Wardens</h2><span></span></header>
   <div class="hcards">${S.heroes.slice(0, S.n).map(card).join('')}</div>
@@ -2289,7 +2365,7 @@ function tileView(t, i, h){
   return `<div class="tile ${t.rev ? 'rev' : 'hid'} ${reach ? 'reach' : ''} ${heroes.includes(h) ? 'here' : ''}" ${reach ? `data-a="tile" data-v="${i}" role="button" tabindex="0" aria-label="Move to ${String.fromCharCode(65 + t.x)}${t.y + 1}"` : ''}><span class="coord">${String.fromCharCode(65 + t.x)}${t.y + 1}</span>${inner}</div>`;
 }
 function vTop(){
-  const B = BIOMES[G.biomes[G.floor-1]];
+  const B = BIOMES[biomeKey()];
   let fl = ''; for(let i=0;i<TORCH_MAX;i++) fl += `<i class="${i < G.torch ? 'lit' : ''}"></i>`;
   let dm = ''; for(let i=0;i<12;i++) dm += `<i class="${i < G.doom ? 'on' : ''}"></i>`;
   const d = UI.die, fresh = d && d.fresh;
@@ -2313,7 +2389,7 @@ function vArena(h){
   const marks = e.kind === 'floor' ? [50] : e.id === 'lyra' ? [] : [67, 34];
   let mech = '';
   if(e.kind === 'floor'){
-    const FB = FLOOR_BOSSES[G.floor-1];
+    const FB = floorBoss();
     mech += `<p class="job"><b>Phase ${e.phase}.</b> ${esc(e.phase === 1 ? FB.p1 : FB.p2)}</p>`;
     if(e.id === 'marek' && e.phase === 2) mech += `<p class="mtag">Escapes ${e.d.esc}/${G.flags.journal === 'take' ? 3 : 2}${e.d.held ? ' · HELD this round' : ''}</p>`;
     if(e.id === 'sera' && e.phase === 1){ const mh = G.heroes[e.d.mist]; mech += `<p class="mtag warn">Mist on ${esc(mh ? mh.name : '?')}${mh && mh.t.out ? ' (stepped out)' : ''}</p>`; }
@@ -2399,7 +2475,7 @@ function vCamp(){
   <div class="stashbox"><h3>Party stash · ${G.gold} gold</h3>${G.stash.length ? G.stash.map((id, i) => { const it = item(id); return `<div class="srow2"><span class="r${it.r}" title="${esc(it.perk || '')}">${esc(it.name)} <small>${{W:'weapon',A:'armor',T:'trinket'}[it.s]}${it.atk ? ' +' + it.atk + ' atk' : ''}${it.def ? ' +' + it.def + ' def' : ''}${it.tag ? ' · ' + it.tag : ''}${it.cursed ? ' · CURSED' : ''}</small></span>${G.heroes.map(h => `<button class="mini" data-a="cequip" data-v="${i}:${h.id}" style="--hc:${h.color}">${esc(h.name)}</button>`).join('')}</div>`; }).join('') : '<p class="muted">Empty.</p>'}
   ${commons >= 2 ? '<button class="btn" data-a="craft">Craft: 2 Commons into 1 Rare</button>' : ''}</div>
   <div class="ccards">${G.heroes.map(heroCard).join('')}</div>
-  <div class="go"><button class="btn big" data-a="leave">${G.floor >= G.floors ? 'Approach the Rift Gate' : `Descend to Floor ${G.floor + 1}`}</button></div></section>`;
+  <div class="go"><button class="btn big" data-a="leave">${!G.daily && G.floor >= G.floors ? 'Approach the Rift Gate' : `Descend to Floor ${G.floor + 1}`}</button>${G.daily ? '<button class="btn ghost" data-a="retire">Bank score and end run</button>' : ''}</div></section>`;
 }
 function vGate(){
   const g = G.gate;
@@ -2417,10 +2493,33 @@ function vGate(){
 }
 function vEnd(){
   const s = G.stats, mins = Math.round((Date.now() - s.start) / 60000);
-  return `<section class="endscr ${G.won ? 'won' : 'lost'}"><div class="tcard"><p class="lbl">${G.won ? 'Ending' : 'Run over'}</p><h1>${esc(G.endTitle)}</h1><p class="blurb">${esc(G.endText)}</p>
+  return `<section class="endscr ${G.won ? 'won' : 'lost'}"><div class="tcard"><p class="lbl">${G.daily ? 'Daily Endless · ' + esc(G.dailyDate) + ' UTC' : G.won ? 'Ending' : 'Run over'}</p><h1>${esc(G.endTitle)}</h1><p class="blurb">${esc(G.endText)}</p>${G.daily ? `<p class="q">${s.floorsCleared} ${s.floorsCleared === 1 ? 'floor' : 'floors'} cleared · ${s.rounds} rounds</p><p class="note">${esc(UI.dailyStatus || 'Submitting daily score…')}</p>${UI.dailyStatus?.startsWith('Score not submitted') ? '<button class="btn" data-a="retryDaily">Retry submission</button>' : ''}` : ''}
   <dl class="facts">${[['Floors cleared', s.floorsCleared], ['Monsters slain', s.kills], ['Champions', s.champs], ['Combos', s.combos], ['Mishaps', s.mishaps], ['Damage taken', s.dmg], ['Rounds', s.rounds], ['Minutes', mins], ['Fragments', G.frags], ['Ember Shards earned', G.shardsRun + (G.randomMod ? 2 : 0)]].map(f => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join('')}</dl>
   <p class="note">Seed ${esc(G.seed)}${G.stats.raid ? ' · Raid: ' + esc(RAIDS[G.stats.raid].name) : ''}</p>
-  <div class="tbtns"><button class="btn big" data-a="again">New run, same party</button><button class="btn" data-a="sameseed">Retry this seed</button><button class="btn ghost" data-a="title">Title</button></div></div></section>`;
+  <div class="tbtns">${G.daily ? '<button class="btn" data-a="leaderboard">Daily leaderboard</button>' : '<button class="btn big" data-a="again">New run, same party</button><button class="btn" data-a="sameseed">Retry this seed</button>'}<button class="btn ghost" data-a="title">Title</button></div></div></section>`;
+}
+async function refreshLeaderboard(){
+  const day = UI.boardDay;
+  UI.board = null; UI.boardError = null; UI.accountError = null; UI.me = null; render();
+  const partySize = UI.boardSize;
+  try { const result = await dailyRequest('/v1/leaderboard?day=' + encodeURIComponent(day) + '&partySize=' + partySize); if(UI.boardDay === day && UI.boardSize === partySize) UI.board = result; }
+  catch(error){ if(UI.boardDay === day && UI.boardSize === partySize) UI.boardError = error.message; }
+  if(wardenKey()){
+    try { UI.me = (await dailyRequest('/v1/me?partySize=' + partySize)).player; }
+    catch(error){ UI.accountError = error.message; }
+  }
+  if(!G && UI.screen === 'leaderboard' && UI.boardDay === day && UI.boardSize === partySize) render();
+}
+function vLeaderboard(){
+  const day = UI.boardDay || new Date().toISOString().slice(0, 10), rows = UI.board?.entries || [];
+  return `<section class="setup leaderboard"><header class="shead"><button class="btn ghost" data-a="title">Back</button><h2>Daily Leaderboard</h2><span></span></header>
+  <p class="note">One ranked endless run per party size each day. Highest floor wins; ties go to fewer rounds, then more kills. After 00:00 UTC, places 1–3 in each bracket earn 100, 60, and 30 Rift Seals. Cosmetics arrive later.</p>
+  <div class="chips"><button class="chip ${day === new Date().toISOString().slice(0,10) ? 'on' : ''}" data-a="boardDay" data-v="today">Today</button><button class="chip ${day !== new Date().toISOString().slice(0,10) ? 'on' : ''}" data-a="boardDay" data-v="yesterday">Yesterday</button><button class="mini" data-a="refreshBoard">Refresh</button></div>
+  <div class="chips" aria-label="Party size">${[1,2,3,4].map(n => `<button class="chip ${UI.boardSize === n ? 'on' : ''}" data-a="boardSize" data-v="${n}">${n} ${n === 1 ? 'hero' : 'heroes'}</button>`).join('')}</div>
+  <p class="note">${esc(day)} UTC · ${UI.board?.final ? 'Final standings' : 'Live standings'}</p>
+  ${UI.boardError ? `<p class="note">${esc(UI.boardError)}</p>` : !UI.board ? '<p class="note">Loading standings…</p>' : rows.length ? `<div class="leaderboard-table" role="table" aria-label="Daily standings"><div class="leaderboard-row head" role="row"><span>Place</span><span>Warden</span><span>Floors</span><span>Rounds</span></div>${rows.map(row => `<div class="leaderboard-row" role="row"><b>${row.rank}</b><span>${esc(row.name)}</span><b>${row.floors}</b><span>${row.rounds}</span></div>`).join('')}</div>` : '<p class="note">No scores yet today. Be the first to descend.</p>'}
+  <div class="leaderboard-account"><h3>Rift Seals</h3>${UI.me ? `<p><b>${esc(UI.me.name)}</b> · ${UI.me.seals} Rift Seals</p><button class="mini" data-a="showKey">Show recovery key</button>` : `<p class="note">Start a daily run to create your Warden key and keep earned Seals on this device.</p>${UI.accountError ? `<p class="note">${esc(UI.accountError)}</p>` : ''}`}
+  <div class="restore-key"><label class="lbl" for="restore-key">Restore a Warden key</label><input id="restore-key" data-in="restoreKey" value="${esc(UI.restoreKey)}" placeholder="Paste your recovery key" autocomplete="off"><button class="mini" data-a="restoreKey">Restore</button></div></div></section>`;
 }
 function vCodex(){
   const tabs = [['bosses', 'Boss Gallery'], ['lore', 'Codex'], ['beasts', 'Bestiary']];
@@ -2454,14 +2553,21 @@ function newSetup(){
   const rels = Object.keys(RELICS).filter(k => RELICS[k].start);
   const offers = () => { const a = rels.slice().sort(() => Math.random() - .5).slice(0, 3); return a; };
   const races = ['human','dwarf','elf','orc'], cls = ['warrior','ranger','mage','rogue'];
-  UI.setup = {n: 1, mod: 'standard', quick: false, seed: '', heroes: [0,1,2,3].map(i => { const o = offers(); return {name: ['Bram','Ilsa','Corvin','Nessa'][i], race: races[i], gender: ['male','female','male','female'][i], cls: cls[i], offers: o, relic: o[0]}; })};
+  UI.setup = {n: 1, mod: 'standard', quick: false, seed: '', daily: false, heroes: [0,1,2,3].map(i => { const o = offers(); return {name: ['Bram','Ilsa','Corvin','Nessa'][i], race: races[i], gender: ['male','female','male','female'][i], cls: cls[i], offers: o, relic: o[0]}; })};
 }
 const ACT = {
+  newsetup(){ newSetup(); UI.screen = 'setup'; G = null; window.scrollTo(0, 0); },
   setup(){ if(!UI.setup) newSetup(); UI.screen = 'setup'; G = null; window.scrollTo(0, 0); },
   characters(){ UI.screen = 'characters'; window.scrollTo(0, 0); },
   title(){ G = null; UI.screen = 'title'; UI.modal = null; },
-  continue(){ try { G = JSON.parse(localStorage.getItem('rw_run')); UI.modal = null; if(G.screen === 'end') G.screen = 'map'; } catch(e){ G = null; } },
-  daily(){ const d = new Date(), key = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; if(!UI.setup) newSetup(); const mods = ['torchbearer','glass','pacifist','hoard','champnight','standard']; UI.setup.seed = 'DAILY-' + key; UI.setup.mod = mods[hashSeed(key) % mods.length]; UI.setup.quick = false; UI.screen = 'setup'; UI.modal = {title: 'Daily Run', body: `<p>Today's seed is fixed for everyone: <b>${esc(UI.setup.seed)}</b> with the ${esc(MODS[UI.setup.mod][0])} modifier. Review the run settings, then choose your party.</p>`, opts: [{label: 'OK', fn: () => {}}]}; },
+  continue(){ try { G = JSON.parse(localStorage.getItem('rw_run')); UI.modal = null; if(G.daily && !G.dailyRunId) G.daily = false; if(G.screen === 'end') G.screen = 'map'; } catch(e){ G = null; } },
+  daily(){ const day = new Date().toISOString().slice(0, 10); newSetup(); const S = UI.setup, mods = ['torchbearer','glass','pacifist','hoard','champnight','standard']; S.daily = true; S.day = day; S.seed = 'DAILY-' + day; S.mod = mods[hashSeed(day) % mods.length]; S.playerName = P.leaderboardName || 'Warden'; const rels = Object.keys(RELICS).filter(k => RELICS[k].start); S.heroes.forEach((hero, i) => { hero.offers = rels.slice().sort((a, b) => hashSeed(day + i + a) - hashSeed(day + i + b)).slice(0, 3); hero.relic = hero.offers[0]; }); UI.screen = 'setup'; window.scrollTo(0, 0); UI.modal = {title: 'Daily Endless Run', body: `<p>Choose 1 to 4 heroes. Each party size has its own daily standings and top-three rewards for <b>${esc(day)} UTC</b>. Descend as far as you can and bank your score at Camp.</p>`, opts: [{label: 'OK', fn: () => {}}]}; },
+  leaderboard(){ G = null; UI.screen = 'leaderboard'; UI.boardDay = new Date().toISOString().slice(0,10); window.scrollTo(0, 0); refreshLeaderboard(); return 1; },
+  boardDay(v){ UI.boardDay = v === 'yesterday' ? new Date(Date.now() - 86400000).toISOString().slice(0,10) : new Date().toISOString().slice(0,10); refreshLeaderboard(); return 1; },
+  boardSize(v){ UI.boardSize = Math.max(1, Math.min(4, Number(v) || 1)); refreshLeaderboard(); return 1; },
+  refreshBoard(){ refreshLeaderboard(); return 1; },
+  showKey(){ const key = wardenKey(); if(!key) return; UI.modal = {title:'Your Warden Key', body:`<p>Save this key to keep your Rift Seals if you switch devices or clear browser data. Anyone with it can use your account.</p><code class="warden-key">${esc(key)}</code>`, opts:[{label:'Close', fn:() => {}}]}; },
+  restoreKey(){ const key = UI.restoreKey.trim(); if(!/^[A-Za-z0-9_-]{43}$/.test(key)){ UI.modal = {title:'Invalid key', body:'Paste the full Warden key.', opts:[{label:'OK', fn:() => {}}]}; return; } dailyRequest('/v1/me', undefined, key).then(result => { localStorage.setItem('rw_warden_key', key); UI.me = result.player; UI.restoreKey = ''; UI.accountError = null; refreshLeaderboard(); }).catch(error => { UI.modal = {title:'Could not restore key', body:esc(error.message), opts:[{label:'OK', fn:() => {}}]}; render(); }); return 1; },
   codex(){ UI.screen = 'codex'; },
   tab(v){ UI.tab = v; },
   howto(){ UI.modal = {title: 'How to Play', body: HOWTO, opts: [{label: 'Got it', fn: () => {}}]}; },
@@ -2472,10 +2578,11 @@ const ACT = {
   sgender(v){ const [i, k] = v.split(':'); UI.setup.heroes[+i].gender = k; },
   scls(v){ const [i, k] = v.split(':'); UI.setup.heroes[+i].cls = k; },
   srelic(v){ const [i, k] = v.split(':'); UI.setup.heroes[+i].relic = k; },
-  reroll(v){ if(P.shards < 1) return; P.shards--; saveProfile(); const rels = Object.keys(RELICS).filter(k => RELICS[k].start); const o = rels.sort(() => Math.random() - .5).slice(0, 3); UI.setup.heroes[+v].offers = o; UI.setup.heroes[+v].relic = o[0]; },
-  begin(){ const S = UI.setup; const cfg = {seed: S.seed.trim(), mod: S.mod, quick: S.quick, daily: S.seed.startsWith('DAILY'), heroes: S.heroes.slice(0, S.n)}; if(!P.introSeen){ UI.pending = cfg; UI.intro = 0; UI.screen = 'intro'; return; } newRun(cfg); },
+  reroll(v){ if(UI.setup.daily || P.shards < 1) return; P.shards--; saveProfile(); const rels = Object.keys(RELICS).filter(k => RELICS[k].start); const o = rels.sort(() => Math.random() - .5).slice(0, 3); UI.setup.heroes[+v].offers = o; UI.setup.heroes[+v].relic = o[0]; },
+  begin(){ const S = UI.setup; if(S.daily && (!S.playerName || S.playerName.trim().length < 2)){ UI.modal = {title:'Choose a leaderboard name', body:'Enter at least two characters on the daily setup page.', opts:[{label:'OK', fn:() => {}}]}; return; } if(S.daily){ P.leaderboardName = S.playerName.trim(); saveProfile(); } const cfg = {seed: S.seed.trim(), mod: S.mod, quick: S.daily ? false : S.quick, daily: S.daily, day: S.daily ? S.day : null, playerName:S.playerName, heroes: S.heroes.slice(0, S.n)}; if(!P.introSeen){ UI.pending = cfg; UI.intro = 0; UI.screen = 'intro'; return; } return startConfiguredRun(cfg); },
   inext(){ if(UI.intro + 1 < INTRO.length) UI.intro++; else ACT.iskip(); },
-  iskip(){ P.introSeen = 1; saveProfile(); newRun(UI.pending); },
+  iskip(){ P.introSeen = 1; saveProfile(); return startConfiguredRun(UI.pending); },
+  retryDaily(){ try { const result = JSON.parse(localStorage.getItem('rw_daily_pending') || 'null'); if(result) queueDailySync(result, true); } catch(e){} },
   tile(v){ tryMove(G.map[+v]); return 1; },
   hit(v){ const h = cur(); const m = findMon(+v); if(!m || h.acted || h.down) return; if(!G.enc && !(m.x === h.x && m.y === h.y)) return; doFight(h, m); return 1; },
   fight(){ const h = cur(); const l = enemiesLocal(h); if(!l.length || h.acted) return; if(l.length === 1){ doFight(h, l[0]); return 1; } UI.modal = {title: 'Attack whom?', opts: l.map(m => ({label: tgtLabel(m, h), hint: `number ${m.n}${m.guard ? '+2' : ''}${weakOf(m) ? ', weak to ' + weakOf(m) : ''}`, fn: () => doFight(h, m)})).concat([{label: 'Cancel', fn: () => {}}])}; },
@@ -2501,6 +2608,7 @@ const ACT = {
   craft(){ const c = G.stash.map((s, i) => [s, i]).filter(x => item(x[0]).r === 'C').slice(0, 2); if(c.length < 2) return; const tag = item(c[0][0]).tag; G.stash = G.stash.filter((s, i) => i !== c[0][1] && i !== c[1][1]); const r = randItem('R', tag ? [tag] : null); G.stash.push(r); log(`Crafted ${item(r).name}.`, 'loot'); save(); },
   draft(v){ const d = G.camp.draft[+v]; G.camp.drafted = true; if(d.k === 'gear') giveItem(d.id); else if(d.k === 'cons'){ giveCons(G.heroes[0], d.id); giveCons(G.heroes[0], d.id); } else { UI.modal = {title: `Who carries ${RELICS[d.id].name}?`, body: esc(RELICS[d.id].desc), opts: G.heroes.map(h => ({label: h.name, fn: () => { giveRelic(h, d.id); save(); }}))}; } save(); },
   leave(){ leaveCamp(); },
+  retire(){ if(!G.daily || G.over) return; UI.modal = {title: 'Bank this daily score?', body: `<p>Your run ends with <b>${G.stats.floorsCleared} floors cleared</b>.</p>`, opts: [{label: 'Keep descending', fn: () => {}}, {label: 'Bank score', fn: () => { G.over = true; G.retired = true; finishRun('Run Banked', `${G.heroes[0].name} returns after clearing ${G.stats.floorsCleared} floors.`); }}]}; },
   follow(v){ G.gate.asked = +v; if(+v) G.flags.follow = 1; else G.flags.refused = 1; save(); },
   raid(){ startRaid(G.gate.chosen); return 1; },
   again(){ const S = UI.setup || (newSetup(), UI.setup); S.seed = ''; G = null; UI.screen = 'setup'; },
@@ -2524,9 +2632,12 @@ document.addEventListener('click', ev => {
   if(!handled) render();
 });
 document.addEventListener('input', ev => {
-  const el = ev.target; if(!el.dataset.in || !UI.setup) return;
+  const el = ev.target; if(!el.dataset.in) return;
+  if(el.dataset.in === 'restoreKey'){ UI.restoreKey = el.value; return; }
+  if(!UI.setup) return;
   if(el.dataset.in === 'name') UI.setup.heroes[+el.dataset.i].name = el.value;
   if(el.dataset.in === 'seed') UI.setup.seed = el.value.toUpperCase();
+  if(el.dataset.in === 'leaderboardName') UI.setup.playerName = el.value;
 });
 document.addEventListener('keydown', ev => {
   if(ev.target.tagName === 'INPUT') return;

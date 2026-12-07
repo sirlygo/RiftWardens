@@ -57,6 +57,18 @@ svg{display:block;width:100%;height:100%}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .srow{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
 .setup-options{max-width:760px;margin:24px auto 0}
+.daily-note{max-width:760px;margin:12px auto 0;text-align:center}
+.daily-note .lbl{justify-content:center}
+.daily-note input{max-width:320px}
+.leaderboard{max-width:820px}
+.leaderboard>.note{margin:12px 0}
+.leaderboard-table,.leaderboard-account{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.leaderboard-row{display:grid;grid-template-columns:56px minmax(0,1fr) 56px 72px;gap:8px;padding:8px;border-bottom:1px solid var(--line)}
+.leaderboard-row:last-child{border-bottom:0}
+.leaderboard-row.head{color:var(--mut);font-size:13px}
+.restore-key{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:14px}
+.restore-key .lbl{grid-column:1 / -1;margin:0}
+.warden-key{display:block;margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#090807;overflow-wrap:anywhere;user-select:all}
 .hcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:16px}
 .hcard,.ccard{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--hc);border-radius:14px;padding:14px}
 .hhead{display:flex;gap:10px;align-items:center}
@@ -70,7 +82,7 @@ svg{display:block;width:100%;height:100%}
 .rel{text-align:left;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid}
 .rel span{font-size:13px;color:var(--mut)}
 .rel.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
-.go{display:flex;justify-content:center;margin:22px 0 10px}
+.go{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:22px 0 10px}
 /* intro */
 .intro{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 40%,#2d1a0b,#080605 70%)}
 .panel{max-width:620px;text-align:center;animation:fade .8s ease}

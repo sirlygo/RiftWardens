@@ -1,0 +1,15 @@
+name = "riftwardens-leaderboard"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+
+[vars]
+ALLOWED_ORIGIN = "https://sirlygo.github.io"
+
+[triggers]
+crons = ["5 0 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "riftwardens-leaderboard"
+database_id = "60e0fede-b48d-4416-b813-6577944162d1"
+migrations_dir = "migrations"
