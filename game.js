@@ -171,7 +171,6 @@ function gearAtk(h){
   for(const it of gearList(h)){
     let v = it.atk || 0;
     if(v && it.tag){
-      if(h.race === 'tiefling' && (it.tag === 'Fire' || it.tag === 'Shadow')) v++;
       if(hasR(h, 'frozenheart')) v += it.tag === 'Frost' ? 1 : it.tag === 'Fire' ? -1 : 0;
       if(hasR(h, 'smolder')) v += it.tag === 'Fire' ? 1 : it.tag === 'Frost' ? -1 : 0;
       if(h.sub === 'pyromancer' && it.tag === 'Fire') v++;
@@ -194,19 +193,20 @@ function atk(h, m){
   if(hasR(h,'scarcol')) a += h.mishaps.length + h.scars.length;
   if(h.sub === 'berserker' && h.hp*2 < maxHp(h)) a++;
   if(G.mod === 'glass') a += 2;
+  if(h.race === 'tiefling' && G.torch === 0) a += 2;
   if(m && (m.champ || m.elite || m.boss) && hasR(h,'trophy')) a++;
   if(m && m.boss && h.race === 'halfling') a--;
   if(hasS(h,'lonewolf') && !G.enc && heroesAt(h.x,h.y).length === 1) a++;
   return a;
 }
-function def(h){ return gearList(h).reduce((s,i) => s + (i.def || 0), 0) + (h.cls === 'warrior' ? 1 : 0) + (hasR(h,'dscale') ? 1 : 0) + (h.t.taunt ? 1 : 0) + (hasS(h,'hardened') ? 1 : 0); }
+function def(h){ return gearList(h).reduce((s,i) => s + (i.def || 0), 0) + (h.cls === 'warrior' ? 1 : 0) + (h.race === 'dwarf' ? 1 : 0) + (hasR(h,'dscale') ? 1 : 0) + (h.t.taunt ? 1 : 0) + (hasS(h,'hardened') ? 1 : 0); }
 function move(h){
   let m = CLASSES[h.cls].move - (h.race === 'dwarf' ? 1 : 0) - (hasM(h,'crushedleg') ? 1 : 0) - (hasS(h,'pegleg') ? 1 : 0) + (h.t.mv || 0);
   if(partyR('whistle') && G.round === 1) m++;
   return Math.max(1, m);
 }
 function baseDmg(h, m, el){
-  let d = 2 + (h.lvl >= 3 ? 1 : 0) + (h.race === 'orc' ? 1 : 0);
+  let d = 2 + (h.lvl >= 3 ? 1 : 0) + (h.race === 'orc' && h.hp < maxHp(h) ? 1 : 0);
   const w = h.gear.W;
   if(w === 'mirestaff' || w === 'wyrmspear') d++;
   if(hasS(h,'bloodfrenzy') && h.hp*2 < maxHp(h)) d++;
@@ -218,9 +218,11 @@ function baseDmg(h, m, el){
   if(m.sh && h.sub === 'inquisitor') d += 2;
   if(m.sh && hasS(h,'rifttouched')) d += 2;
   if(el === 'Fire' && h.sub === 'pyromancer') d++;
+  if(h.cls === 'rogue' && m.hp === m.max) d++;
   if(h.sub === 'assassin' && !m.boss && m.hp === m.max) d *= 2;
   return d;
 }
+function spellDmg(h, n, el){ return n + (h.cls === 'mage' ? 1 : 0) + (el === 'Fire' && h.sub === 'pyromancer' ? 1 : 0); }
 function weakOf(m){
   if(m.boss && G.enc){ if(G.enc.kind === 'floor') return G.fbWeak[G.floor]; return G.enc.weak; }
   return m.weak || null;
@@ -362,13 +364,13 @@ function roll(h, o = {}){
   if(hasR(h,'gdice')){ const b = d6(); crit = n === 6 && b === 6; n = Math.min(n, b); }
   if(n === 1 && hasR(h,'coin') && !h.f.coin){ h.f.coin = 1; log(`${h.name}'s Lucky Coin spins: re-roll.`); n = d6(); }
   if(n === 1 && h.sub === 'chronomancer' && !h.f.chrono){ h.f.chrono = 1; log(`${h.name} bends time: re-roll.`); n = d6(); }
+  if(n === 1 && h.race === 'halfling' && !h.f.halfling){ h.f.halfling = 1; log(`${h.name} ducks a bad omen: re-roll.`); n = d6(); }
   const b = (o.bonus || 0) + (h.t.bless ? 1 : 0) + (h.t.luck ? 2 : 0) - (h.t.minus1 ? 1 : 0) - (hasM(h,'whispers') && G.torch < 4 ? 1 : 0) + (hasR(h,'riftshard') ? 1 : 0);
   UI.die = {n, fresh: 1}; sfx('roll');
   const one = n === 1 || (n === 2 && hasM(h,'unlucky'));
-  if(one && !hasS(h,'steady') && (h.race !== 'halfling' || h.f.prev1)){
+  if(one && !hasS(h,'steady')){
     drawMishap(h, 'a natural 1'); if(hasR(h,'bargain')) drawMishap(h, "the Devil's Bargain");
   }
-  h.f.prev1 = one;
   if(n === 6 && hasS(h,'fool')) h.t.fool = 1;
   return {n, tot: n + b, crit, b};
 }
@@ -459,7 +461,7 @@ function killEnemy(m, h){
   log(`${m.name} falls.`, 'good');
   if(!m.totem && !m.pod && m.clone == null && !m.loot){
     let xp = m.elite ? 3 : m.champ ? 2 : 1;
-    if(h){ if(h.race === 'human') xp++; if(h.gear.W === 'mareksaber') xp++; if(h.t.fool) xp *= 2; gainXP(h, xp); }
+    if(h){ if(h.gear.W === 'mareksaber') xp++; if(h.t.fool) xp *= 2; gainXP(h, xp); }
     let g = m.elite ? 3 : m.champ ? 2 : (rnd() < .5 ? 1 : 0);
     if(h && h.sub === 'trickster') g++;
     if(g) addGold(g);
@@ -510,6 +512,7 @@ function hurtHero(h, n, o = {}){
 function heal(h, n, o = {}){
   if(!h || h.down || n <= 0) return 0;
   if(o.from && o.from !== h && hasM(h,'hollowvoice')){ log(`${h.name}'s Hollow Voice refuses the help.`); return 0; }
+  if(o.from && o.from.cls === 'cleric') n++;
   if(o.from && o.from.sub === 'lightbringer') n++;
   if(partyR('chalice') && hasR(h,'chalice') && !o.chalice) n = Math.max(1, Math.floor(n/2));
   if(h.race === 'tiefling') n = Math.max(1, Math.floor(n/2));
@@ -629,7 +632,7 @@ function startFloor(){
   }
   G.heroes.forEach(h => {
     h.x = 0; h.y = 0; h.uses = {}; h.room = {}; h.t = {}; h.nx = {};
-    ['coin','tabard','doll','chrono','ghost','breath','dwarf'].forEach(k => delete h.f[k]);
+    ['coin','tabard','doll','chrono','ghost','breath','halfling'].forEach(k => delete h.f[k]);
   });
   let torch = TORCH_MAX - (partyR('lantern') ? 1 : 0);
   G.heroes.forEach(h => { if(h.gear.T === 'torchcharm') torch++; if(hasM(h,'haunted') || hasS(h,'ghostfriend')) torch--; });
@@ -791,7 +794,7 @@ function onEnter(t, h){
 }
 function hazard(h){
   const B = BIOMES[biomeKey()];
-  if(h.gear.A === 'cinderplate' || h.gear.T === 'plaguemask' || hasS(h,'pegleg')){ log(`${B.hazard[0]}: ${h.name} is unbothered.`); return; }
+  if(h.gear.A === 'cinderplate' || h.gear.T === 'plaguemask' || hasS(h,'pegleg') || (h.race === 'dragonborn' && biomeKey() === 'foundry')){ log(`${B.hazard[0]}: ${h.name} is unbothered.`); return; }
   const r = roll(h, {});
   if(r.tot < 2){ hurtHero(h, 1, {pierce: true, why: B.hazard[0]}); if(biomeKey() === 'mire' || biomeKey() === 'frost') h.moves = 0; }
   else log(`${B.hazard[1]}. ${h.name} steps clear.`);
@@ -800,8 +803,7 @@ function springTrap(t, h){
   t.armed = false;
   if(G.flags.trapPass === G.floor){ G.flags.trapPass = 0; log('The coin you left at the shrine buys safe passage. The trap stays quiet.', 'good'); return; }
   if(G.heroes.some(x => x.skills.includes('trapmaster')) || h.sub === 'pathfinder' || hasS(h,'pegleg')){ log(`${h.name} spots the trap and disarms it with ease. +1 XP.`, 'good'); gainXP(h, 1); return; }
-  let r = roll(h, {});
-  if(r.tot <= 2 && h.race === 'dwarf' && !h.f.dwarf){ h.f.dwarf = 1; log(`${h.name}'s dwarven instincts kick in: re-roll.`); r = roll(h, {}); }
+  const r = roll(h, {});
   if(r.tot <= 2){ log(`TRAP! ${h.name} rolls ${r.tot}.`, 'bad'); hurtHero(h, 1, {pierce: true, why: 'trap'}); drawMishap(h, 'a sprung trap'); }
   else log(`TRAP! ${h.name} rolls ${r.tot} and leaps clear.`, 'warn');
 }
@@ -814,7 +816,7 @@ function interactInfo(h){
   if(blocked) return {label: 'Search (monsters in the way)', dis: 1};
   if(t.type === 'boss') return {label: `Challenge ${floorBoss().name}`, fn: () => startFloorBoss(), free: 1};
   if(t.done) return null;
-  if(t.type === 'chest') return {label: 'Open the chest', fn: () => { t.done = true; t.type = 'opened'; const g = Math.max(0, ri(1, 3) - (partyR('compass') ? 1 : 0)); addGold(g); log(`${h.name} opens the chest: ${g} gold.`, 'loot'); giveItem(randItem(lootRarity(), BIOMES[biomeKey()].tags), h); if(rnd() < .4) giveCons(h, pick(Object.keys(CONSUMABLES))); }};
+  if(t.type === 'chest') return {label: 'Open the chest', fn: () => { t.done = true; t.type = 'opened'; const g = Math.max(0, ri(1, 3) - (partyR('compass') ? 1 : 0)) + (h.race === 'goblin' ? 2 : 0); addGold(g); log(`${h.name} opens the chest: ${g} gold.`, 'loot'); giveItem(randItem(lootRarity(), BIOMES[biomeKey()].tags), h); if(rnd() < .4) giveCons(h, pick(Object.keys(CONSUMABLES))); }};
   if(t.type === 'shrine') return {label: 'Kneel at the shrine', fn: () => shrineModal(h, t), free: 1};
   if(t.type === 'event' || t.type === 'echo') return {label: 'Investigate', fn: () => { G.ev = {id: t.ev, i: G.map.indexOf(t), h: h.id}; }, free: 1};
   if(t.type === 'door') return (h.pack.includes('key') || h.cls === 'rogue') ? {label: 'Open the locked door', fn: () => openDoor(h, t)} : {label: 'Locked (needs a Key or a Rogue)', dis: 1};
@@ -824,9 +826,9 @@ function interactInfo(h){
 }
 function searchTile(h, t){
   t.searched = true;
-  const b = (h.gear.T === 'rabbit' ? 1 : 0) - (hasM(h,'sprained') ? 1 : 0) + (hasS(h,'nimble') ? 1 : 0) - (h.race === 'orc' ? 1 : 0);
+  const b = (h.gear.T === 'rabbit' ? 1 : 0) - (hasM(h,'sprained') ? 1 : 0) + (hasS(h,'nimble') ? 1 : 0) - (h.race === 'orc' ? 1 : 0) + (h.race === 'human' || h.race === 'elf' ? 1 : 0);
   const r = roll(h, {bonus: b});
-  if(r.tot >= 4){ const g = ri(1, 2) + (h.race === 'goblin' ? 1 : 0); addGold(g); log(`${h.name} searches (${r.tot}) and finds ${g} gold.`, 'loot'); if(r.n === 6) giveCons(h, pick(['heal','oil','luck'])); }
+  if(r.tot >= 4){ const g = ri(1, 2); addGold(g); log(`${h.name} searches (${r.tot}) and finds ${g} gold.`, 'loot'); if(r.n === 6) giveCons(h, pick(['heal','oil','luck'])); }
   else { log(`${h.name} searches (${r.tot}) and finds only dust.`); if(G.torch === 0) drawMishap(h, 'a failed roll in the dark'); }
 }
 function openDoor(h, t){
@@ -903,7 +905,7 @@ function doSkill(h, id, tg){
   after();
 }
 const FX = {
-  shove(h, m){ m.guard = false; if(G.enc){ m.skip = true; log(`${h.name} shoves ${m.name} off balance. It loses its next action.`, 'good'); return; } const t = pick(nbrs(m.x, m.y).filter(t => t.rev && t.type !== 'boss')); if(t){ moveMon(m, t); log(`${h.name} shoves ${m.name} back a tile.`, 'good'); } else { m.skip = true; log(`${h.name} slams ${m.name} into the wall.`); } },
+  shove(h, m){ m.guard = false; h.t.shield = Math.max(h.t.shield || 0, 1); if(G.enc){ m.skip = true; log(`${h.name} shoves ${m.name} off balance and braces for the next blow.`, 'good'); return; } const t = pick(nbrs(m.x, m.y).filter(t => t.rev && t.type !== 'boss')); if(t){ moveMon(m, t); log(`${h.name} shoves ${m.name} back and braces.`, 'good'); } else { m.skip = true; log(`${h.name} slams ${m.name} into the wall and braces.`); } },
   taunt(h){ h.t.taunt = 1; if(G.enc) G.enc.d.held = 1; log(`${h.name} bellows a challenge. Every eye turns to them.`); },
   shieldwall(h, m){ h.t.shield = 2; applyTag(m, 'Staggered'); if(G.enc) G.enc.d.held = 1; log(`${h.name} raises a Shield Wall and bashes ${m.name}: Staggered.`); },
   cleave(h){ enemiesLocal(h).forEach(m => attack(h, m, {trigChill: 1, noRet: 1})); },
@@ -915,11 +917,11 @@ const FX = {
   scout(h){ G.map.filter(t => dist(t, h) <= 2).forEach(t => t.rev = true); log(`${h.name} scouts ahead.`); },
   headshot(h, m){ attack(h, m, {bonus: 2, trigStag: 1, noRet: dist(m, h) > 0 || !!G.enc}); },
   huntersmark(h, m){ m.hm = 1; applyTag(m, 'Marked'); log(`${h.name} marks ${m.name} for death: +1 damage from every source.`); },
-  spark(h, m){ attack(h, m, {bonus: -1, noRet: G.enc ? 0 : dist(m, h) > 0}); },
-  fireball(h, t){ tileFoes(t).forEach(m => { hurtEnemy(m, 2 + (h.sub === 'pyromancer' ? 1 : 0) + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); log(`${h.name} hurls a Fireball!`, 'good'); },
-  frostnova(h){ enemiesLocal(h).forEach(m => { m.skip = true; applyTag(m, 'Chilled'); if(G.enc && G.enc.id === 'forge' && m.boss) G.enc.d.shield = Math.max(0, G.enc.d.shield - 3); }); if(h.gear.W === 'mirestaff') enemiesLocal(h).forEach(m => hurtEnemy(m, 1, {h, el:'Frost'})); log(`${h.name}'s Frost Nova locks everything nearby in ice.`, 'good'); },
-  arcbolt(h){ const l = enemiesRange(h, 2).slice(0, 3); l.forEach(m => { hurtEnemy(m, 1, {h}); burnSpread(m, h); }); log(`Lightning arcs between ${l.length} foe(s).`, 'good'); },
-  meteor(h, t){ const main = tileFoes(t); main.forEach(m => { hurtEnemy(m, 4 + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); if(t !== 'all') G.map.filter(x => dist(x, t) === 1).flatMap(liveMons).forEach(m => hurtEnemy(m, 1, {h, el: 'Fire'})); log(`A METEOR falls!`, 'good'); },
+  spark(h, m){ attack(h, m, {bonus: -1, dmg:1, noRet: G.enc ? 0 : dist(m, h) > 0}); },
+  fireball(h, t){ tileFoes(t).forEach(m => { hurtEnemy(m, spellDmg(h, 2, 'Fire') + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); log(`${h.name} hurls a Fireball!`, 'good'); },
+  frostnova(h){ enemiesLocal(h).forEach(m => { m.skip = true; applyTag(m, 'Chilled'); if(G.enc && G.enc.id === 'forge' && m.boss) G.enc.d.shield = Math.max(0, G.enc.d.shield - 3); }); if(h.gear.W === 'mirestaff') enemiesLocal(h).forEach(m => hurtEnemy(m, spellDmg(h, 1, 'Frost'), {h, el:'Frost'})); log(`${h.name}'s Frost Nova locks everything nearby in ice.`, 'good'); },
+  arcbolt(h){ const l = enemiesRange(h, 2).slice(0, 3); l.forEach(m => { hurtEnemy(m, spellDmg(h, 1), {h}); burnSpread(m, h); }); log(`Lightning arcs between ${l.length} foe(s).`, 'good'); },
+  meteor(h, t){ const main = tileFoes(t); main.forEach(m => { hurtEnemy(m, spellDmg(h, 4, 'Fire') + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); if(t !== 'all') G.map.filter(x => dist(x, t) === 1).flatMap(liveMons).forEach(m => hurtEnemy(m, spellDmg(h, 1, 'Fire'), {h, el: 'Fire'})); log(`A METEOR falls!`, 'good'); },
   timewarp(h, a){ G.order.unshift({i: a.id, b: 1}); log(`${h.name} warps time around ${a.name}.`, 'good'); },
   manasurge(h){ h.room = {}; log(`${h.name}'s mana surges. Room skills refreshed.`, 'good'); },
   backstab(h, m){ const ally = G.enc || heroesAt(h.x, h.y).length > 1; attack(h, m, {bonus: ally ? 3 : 2, trigChill: 1}); },
@@ -938,7 +940,7 @@ const FX = {
   bloodrage(h, m){ hurtHero(h, 1, {pierce: true, why: 'Bloodrage'}); if(!h.down) attack(h, m, {adv: 1}); },
   trailblaze(h){ alive().forEach(x => { x.moves++; x.nx.mv = 1; }); log(`${h.name} blazes a trail: +1 movement for everyone.`, 'good'); },
   deadeye(h, m){ attack(h, m, {auto: 1}); },
-  inferno(h, t){ tileFoes(t).forEach(m => { hurtEnemy(m, 3 + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); log(`${h.name} unleashes an Inferno!`, 'good'); },
+  inferno(h, t){ tileFoes(t).forEach(m => { hurtEnemy(m, spellDmg(h, 3, 'Fire') + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); log(`${h.name} unleashes an Inferno!`, 'good'); },
   rewind(h, a){ if(!a.mishaps.length){ log(`${a.name} has no Mishap to undo.`); return false; } const m = a.mishaps.pop(); G.track.time = true; log(`${h.name} rewinds time: ${a.name}'s ${MISHAPS[m.id].name} never happened.`, 'good'); },
   vanish(h, m){ if(m.boss) return false; const r = roll(h, {}); if(r.tot >= 4){ log(`${h.name} vanishes and reappears with ${m.name}'s purse.`, 'good'); addGold(2); killEnemy(m, h); } else log(`${h.name} fails to vanish (${r.tot}).`, 'warn'); },
   sleight(h){ giveItem(randItem('R'), h); },
@@ -950,7 +952,7 @@ const CAPFX = {
   worldbreaker(h){ for(let i=0;i<3;i++){ const l = enemiesLocal(h); if(!l.length) break; if(attack(h, pick(l), {noRet: 1})) hurtHero(h, 1, {pierce: true}); } },
   gambit(h){ G.t.gambit = 2; log(`HUNTER'S GAMBIT: party +2 damage for 2 rounds.`, 'good'); },
   killshot(h){ const l = enemiesRange(h, 3); if(!l.length) return false; const m = l.find(x => x.boss) || l[0]; attack(h, m, {auto: 1, mult: 3, killshot: 1}); },
-  meteorstorm(h){ const l = G.enc ? encEnemies() : G.map.filter(t => t.rev && dist(t, h) <= 1).flatMap(liveMons); l.forEach(m => hurtEnemy(m, 3, {h, el: 'Fire'})); log('METEOR STORM!', 'good'); },
+  meteorstorm(h){ const l = G.enc ? encEnemies() : G.map.filter(t => t.rev && dist(t, h) <= 1).flatMap(liveMons); l.forEach(m => hurtEnemy(m, spellDmg(h, 3, 'Fire'), {h, el: 'Fire'})); log('METEOR STORM!', 'good'); },
   timestop(h){ G.track.time = true; alive().filter(x => x !== h).forEach(x => G.order.unshift({i: x.id, b: 1})); G.order.unshift({i: h.id, b: 1}); log('TIME STOP. Everyone moves again.', 'good'); },
   deathmark(h){ const l = enemiesRange(h, 3); if(!l.length) return false; const m = l.find(x => x.boss) || l[0]; const d = m.hp === m.max ? 10 : 6; log(`DEATH MARK on ${m.name}: ${d} damage.`, 'good'); hurtEnemy(m, d, {h}); },
   grandheist(h){ addGold(6); if(G.enc) G.enc.d.heist = 1; log('GRAND HEIST: 6 gold, and the boss will lose its next attack.', 'good'); },
@@ -960,8 +962,8 @@ const CAPFX = {
 function useCap(h){ if(h.capUsed || h.acted) return; if(CAPFX[h.cap](h) === false){ log('No target for that.', 'warn'); render(); return; } h.capUsed = true; h.acted = true; after(); }
 
 // ---------- other actions ----------
-function fightTargets(h){ return enemiesLocal(h).filter(m => !(G.enc && G.enc.id === 'lyra' && m.boss) || true); }
-function doFight(h, m){ if(h.acted) return; if(isUntargetable(m)){ log(`${m.name} cannot be touched right now.`, 'warn'); render(); return; } h.acted = true; attack(h, m); after(); }
+function fightTargets(h){ return h.cls === 'ranger' && !G.enc ? enemiesRange(h, 2) : enemiesLocal(h); }
+function doFight(h, m){ if(h.acted || !fightTargets(h).includes(m)) return; if(isUntargetable(m)){ log(`${m.name} cannot be touched right now.`, 'warn'); render(); return; } h.acted = true; attack(h, m, {noRet: !G.enc && dist(m, h) > 0}); after(); }
 function useItem(h, k){
   if(hasM(h,'coldhands')){ log(`${h.name}'s Cold Hands fumble the flask.`, 'warn'); return; }
   const i = h.pack.indexOf(k); if(i < 0) return; h.pack.splice(i, 1);
@@ -977,7 +979,7 @@ function useItem(h, k){
 function breath(h){ h.f.breath = 1; h.acted = true; enemiesLocal(h).forEach(m => { hurtEnemy(m, 2 + (weakOf(m) === 'Fire' ? 2 : 0), {h, el: 'Fire'}); applyTag(m, 'Burning'); }); G.track.tags.Fire = (G.track.tags.Fire || 0) + 1; log(`${h.name} breathes fire!`, 'good'); after(); }
 function disarmTargets(h){ return G.enc ? [] : nbrs(h.x, h.y).filter(t => t.rev && t.type === 'trap' && t.armed); }
 function disarm(h, t){
-  const b = (h.gear.T === 'beads' ? 1 : 0) + (h.gear.T === 'rabbit' ? 1 : 0) - (hasM(h,'sprained') ? 1 : 0) - (h.race === 'orc' ? 1 : 0) + (hasS(h,'nimble') ? 1 : 0);
+  const b = (h.gear.T === 'beads' ? 1 : 0) + (h.gear.T === 'rabbit' ? 1 : 0) - (hasM(h,'sprained') ? 1 : 0) - (h.race === 'orc' ? 1 : 0) + (h.race === 'human' ? 1 : 0) + (hasS(h,'nimble') ? 1 : 0);
   const r = roll(h, {bonus: b}); h.acted = true;
   if(r.tot >= 3){ t.armed = false; gainXP(h, 1); log(`${h.name} disarms the trap (${r.tot}). +1 XP.`, 'good'); }
   else { log(`${h.name} fumbles the trap (${r.tot}).`, 'bad'); hurtHero(h, 1, {pierce: true, why: 'trap'}); if(G.torch === 0) drawMishap(h, 'a failed roll in the dark'); }
@@ -1554,7 +1556,7 @@ function vCharacters(){
     <div class="lbl">Portrait</div><div class="chips"><button class="chip ${h.gender !== 'female' ? 'on' : ''}" data-a="sgender" data-v="${i}:male">Male</button><button class="chip ${h.gender === 'female' ? 'on' : ''}" data-a="sgender" data-v="${i}:female">Female</button></div>
     <p class="note">${esc(RACES[h.race].trait)}. <i>Drawback: ${esc(RACES[h.race].draw)}.</i> ${esc(RACES[h.race].hook)}</p>
     <div class="lbl">Class</div><div class="chips">${Object.entries(CLASSES).map(([k, c]) => `<button class="chip class-choice ${h.cls === k ? 'on' : ''}" data-a="scls" data-v="${i}:${k}">${spr(c.g, '#e8cc9d')}${c.name}</button>`).join('')}</div>
-    <p class="note">${esc(CLASSES[h.cls].role)}. Move ${CLASSES[h.cls].move}. Starts with ${esc(SKILLS[CLASSES[h.cls].starter].name)}: ${esc(SKILLS[CLASSES[h.cls].starter].desc)}</p>
+    <p class="note">${esc(CLASSES[h.cls].role)}. Move ${CLASSES[h.cls].move}. <b>Class perk:</b> ${esc(CLASSES[h.cls].perk)}. Starts with ${esc(SKILLS[CLASSES[h.cls].starter].name)}: ${esc(SKILLS[CLASSES[h.cls].starter].desc)}</p>
     <div class="lbl">Starting relic ${S.daily ? '' : `<button class="mini" data-a="reroll" data-v="${i}" ${P.shards < 1 ? 'disabled' : ''}>Reroll (1 Shard)</button>`}</div>
     <div class="relics">${h.offers.map(r => `<button class="rel ${h.relic === r ? 'on' : ''}" data-a="srelic" data-v="${i}:${r}"><b>${esc(RELICS[r].name)}</b><span>${esc(RELICS[r].desc)}</span></button>`).join('')}</div></div>`;
   return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="setup">Back</button><h2>Gather your Wardens</h2><span></span></header>
@@ -1577,7 +1579,7 @@ function intentBadge(m){
 }
 function monChip(m, h, big){
   const tag = m.ct ? `<span class="ctag" style="color:${TAGS[m.ct].c}" title="${m.ct}">${TAGS[m.ct].i}</span>` : '';
-  const can = h && !h.acted && !h.down && (G.enc ? true : (m.x === h.x && m.y === h.y));
+  const can = h && !h.acted && !h.down && fightTargets(h).includes(m);
   const tip = `${m.name}${m.champ ? ' — Champion: ' + m.affix.join(', ') : ''}${m.elite ? ' — Elite' : ''} · number ${m.n}${m.guard ? '+2 guard' : ''} · health ${m.hp}/${m.max}${m.weak ? ' · weak to ' + m.weak : ''}${m.ward ? ' · warded vs ' + m.ward : ''}`;
   return `<button class="mon ${m.champ ? 'champ' : ''} ${m.elite ? 'elite' : ''} ${can ? 'hit' : ''} ${big ? 'big' : ''}" ${can ? `data-a="hit" data-v="${m.u}"` : ''} title="${esc(tip)}">${intentBadge(m)}${creature(m.g, m.id === 'tgoblin' ? '#ffd54a' : null)}<span class="mn">${m.n}${m.guard ? '<sup>+2</sup>' : ''}</span>${tag}${hpPips(m.hp, Math.min(m.max, 8), 'mhp')}</button>`;
 }
@@ -1656,8 +1658,9 @@ function vHero(h){
   const sk = skillIds(h).map(id => { const st = skillState(h, id); const s = SKILLS[id]; return `<button class="skill ${st ? 'off' : ''}" ${st ? '' : `data-a="skill" data-v="${id}"`} title="${esc(s.desc + (s.combo ? ' (' + s.combo + ')' : '') + (st ? ' — ' + st : ''))}"><b>${esc(s.name)}</b><small>${s.lim === 'passive' ? 'passive' : s.lim === 'room' ? '1/room' : '1/floor'}${st && st !== 'passive' ? ' · ' + esc(st) : ''}</small></button>`; }).join('');
   const acts = [];
   const lf = enemiesLocal(h);
+  const ft = fightTargets(h);
   const e = G.enc;
-  if(!(e && e.id === 'warden')) acts.push(`<button class="act" data-a="fight" ${h.acted || !lf.length ? 'disabled' : ''}>Fight${lf.length ? ` (${lf.length})` : ''}</button>`);
+  if(!(e && e.id === 'warden')) acts.push(`<button class="act" data-a="fight" ${h.acted || !ft.length ? 'disabled' : ''}>Fight${ft.length ? ` (${ft.length})` : ''}</button>`);
   const ii = interactInfo(h);
   if(ii) acts.push(`<button class="act" data-a="interact" ${ii.dis || (h.acted && !ii.free) ? 'disabled' : ''}>${esc(ii.label)}</button>`);
   const dt = disarmTargets(h); if(dt.length) acts.push(`<button class="act" data-a="disarm" ${h.acted ? 'disabled' : ''}>Disarm adjacent trap</button>`);
@@ -1676,6 +1679,7 @@ function vHero(h){
   const mis = h.mishaps.map(m => `<span class="mis ${MISHAPS[m.id].k}" title="${esc(MISHAPS[m.id].desc)}">${esc(MISHAPS[m.id].name)}</span>`).join('') + h.scars.map(s => `<span class="mis scar" title="${esc(SCARS[s].desc)}">${esc(SCARS[s].name)}</span>`).join('');
   return `<div class="hero" style="--hc:${h.color}"><div class="hhead"><span class="tok art ${heroArt(h)}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><div><h3>${esc(h.name)}'s turn</h3><p>${RACES[h.race].name} ${CLASSES[h.cls].name}${h.sub ? ' · ' + SUBS[h.sub].name : ''} · level ${h.lvl}</p></div></div>
   <div class="hstats"><span>Health ${hpPips(h.hp, maxHp(h))} ${h.hp}/${maxHp(h)}</span><span>Attack ${fmtB(atk(h))}</span><span>Defense ${def(h)}</span><span>Moves ${G.enc ? '–' : h.moves}</span><span>XP ${h.xp}${h.lvl < 4 ? '/' + LV[h.lvl + 1] : ''}</span></div>
+  <p class="note"><b>Race:</b> ${esc(RACES[h.race].trait)} · <b>Class:</b> ${esc(CLASSES[h.cls].perk)}</p>
   ${h.acted ? '<p class="note">Action used.' + (!G.enc && h.moves ? ' You can still move.' : '') + '</p>' : ''}
   <div class="acts">${acts.join('')}</div>${duel}
   <div class="lbl">Skills</div><div class="skills">${sk}</div>
@@ -1817,8 +1821,8 @@ const ACT = {
   iskip(){ P.introSeen = 1; saveProfile(); return startConfiguredRun(UI.pending); },
   retryDaily(){ try { const result = JSON.parse(localStorage.getItem('rw_daily_pending') || 'null'); if(result) queueDailySync(result, true); } catch(e){} },
   tile(v){ tryMove(G.map[+v]); return 1; },
-  hit(v){ const h = cur(); const m = findMon(+v); if(!m || h.acted || h.down) return; if(!G.enc && !(m.x === h.x && m.y === h.y)) return; doFight(h, m); return 1; },
-  fight(){ const h = cur(); const l = enemiesLocal(h); if(!l.length || h.acted) return; if(l.length === 1){ doFight(h, l[0]); return 1; } UI.modal = {title: 'Attack whom?', opts: l.map(m => ({label: tgtLabel(m, h), hint: `number ${m.n}${m.guard ? '+2' : ''}${weakOf(m) ? ', weak to ' + weakOf(m) : ''}`, fn: () => doFight(h, m)})).concat([{label: 'Cancel', fn: () => {}}])}; },
+  hit(v){ const h = cur(); const m = findMon(+v); if(!m || h.acted || h.down || !fightTargets(h).includes(m)) return; doFight(h, m); return 1; },
+  fight(){ const h = cur(); const l = fightTargets(h); if(!l.length || h.acted) return; if(l.length === 1){ doFight(h, l[0]); return 1; } UI.modal = {title: 'Attack whom?', opts: l.map(m => ({label: tgtLabel(m, h), hint: `number ${m.n}${m.guard ? '+2' : ''}${weakOf(m) ? ', weak to ' + weakOf(m) : ''}`, fn: () => doFight(h, m)})).concat([{label: 'Cancel', fn: () => {}}])}; },
   skill(v){ const h = cur(); if(skillState(h, v)) return; chooseSkill(h, v); return UI.modal ? 0 : 1; },
   cap(){ useCap(cur()); return 1; },
   interact(){ const h = cur(), ii = interactInfo(h); if(!ii || ii.dis) return; if(h.acted && !ii.free) return; const rr = ii.fn(); if(!ii.free && rr !== false) h.acted = true; if(G.screen === 'map' && !G.enc && !G.over) after(); return 1; },

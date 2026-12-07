@@ -2,32 +2,32 @@
 'use strict';
 
 const RACES = {
-  human:{name:'Human',trait:'+1 XP per kill',draw:'none',hook:'Descended from the seven families.'},
-  dwarf:{name:'Dwarf',trait:'Re-roll 1 failed trap per floor',draw:'-1 movement',hook:'Ancestors built the Heartforge.'},
-  elf:{name:'Elf',trait:'Reveals 2 extra tiles each floor',draw:'5 starting health',hook:'Remembers the Rift from legend.'},
-  orc:{name:'Orc',trait:'+1 damage, +1 health',draw:'-1 to Search and Disarm',hook:'Clan destroyed by the Rift.'},
-  halfling:{name:'Halfling',trait:'Mishap only on two 1s in a row',draw:'-1 to boss rolls',hook:'Smugglers who know safe paths.'},
-  tiefling:{name:'Tiefling',trait:'Fire & Shadow gear +1 attack',draw:'Healing received halved (min 1)',hook:'Bloodline tied to the Rift.'},
-  goblin:{name:'Goblin',trait:'Search finds +1 gold',draw:'Monsters target you first',hook:'Scavengers who profit from the Deep.'},
-  dragonborn:{name:'Dragonborn',trait:'Fire Breath once per floor (2 dmg to all on tile, Burning)',draw:'Torch burns 1 extra every 3rd round',hook:'Hears their sleeping dragon-god below.'}
+  human:{name:'Human',trait:'+1 to Search and Disarm rolls',draw:'none',hook:'Descended from the seven families.'},
+  dwarf:{name:'Dwarf',trait:'+1 defense against monster attacks',draw:'-1 movement',hook:'Ancestors built the Heartforge.'},
+  elf:{name:'Elf',trait:'Reveal 2 extra tiles each floor; +1 to Search',draw:'-1 maximum health',hook:'Remembers the Rift from legend.'},
+  orc:{name:'Orc',trait:'+1 maximum health; +1 damage while injured',draw:'-1 to Search and Disarm',hook:'Clan destroyed by the Rift.'},
+  halfling:{name:'Halfling',trait:'Re-roll the first natural 1 each floor',draw:'-1 to boss attack rolls',hook:'Smugglers who know safe paths.'},
+  tiefling:{name:'Tiefling',trait:'+2 attack while the torch is out',draw:'Healing received halved (minimum 1)',hook:'Bloodline tied to the Rift.'},
+  goblin:{name:'Goblin',trait:'Find +2 gold when opening chests',draw:'Monsters target you first',hook:'Scavengers who profit from the Deep.'},
+  dragonborn:{name:'Dragonborn',trait:'Fire Breath once per floor; ignore Foundry fire hazards',draw:'Torch burns 1 extra every 3rd round',hook:'Hears their sleeping dragon-god below.'}
 };
 
 const CLASSES = {
-  warrior:{name:'Warrior',role:'Tank / Damage',move:3,starter:'shove',t1:['taunt','shieldwall','cleave'],t2:['ironskin','rally','whirlwind'],subs:['guardian','berserker'],g:'sword'},
-  ranger:{name:'Ranger',role:'Damage / Support',move:4,starter:'keeneye',t1:['pindown','volley','scout'],t2:['headshot','trapmaster','huntersmark'],subs:['pathfinder','sharpshooter'],g:'bow'},
-  mage:{name:'Mage',role:'Damage / Support',move:3,starter:'spark',t1:['fireball','frostnova','arcbolt'],t2:['meteor','timewarp','manasurge'],subs:['pyromancer','chronomancer'],g:'star'},
-  rogue:{name:'Rogue',role:'Damage',move:3,starter:'lockpick',t1:['backstab','smokebomb','pickpocket'],t2:['assassinate','poisonblade','shadowstep'],subs:['assassin','trickster'],g:'dagger'},
-  cleric:{name:'Cleric',role:'Healer / Support',move:3,starter:'mend',t1:['purify','bless','sanctground'],t2:['revive','sanctuary','divinewrath'],subs:['lightbringer','inquisitor'],g:'sun'}
+  warrior:{name:'Warrior',role:'Tank / Damage',perk:'+1 defense; Shove grants 1 shield this round',move:3,starter:'shove',t1:['taunt','shieldwall','cleave'],t2:['ironskin','rally','whirlwind'],subs:['guardian','berserker'],g:'sword'},
+  ranger:{name:'Ranger',role:'Damage / Support',perk:'Fight revealed enemies within 2 tiles; read Hidden intents',move:4,starter:'keeneye',t1:['pindown','volley','scout'],t2:['headshot','trapmaster','huntersmark'],subs:['pathfinder','sharpshooter'],g:'bow'},
+  mage:{name:'Mage',role:'Damage / Support',perk:'Damaging spells deal +1 damage',move:3,starter:'spark',t1:['fireball','frostnova','arcbolt'],t2:['meteor','timewarp','manasurge'],subs:['pyromancer','chronomancer'],g:'star'},
+  rogue:{name:'Rogue',role:'Damage',perk:'+1 damage to unhurt foes; pick Locked Doors without a Key',move:3,starter:'lockpick',t1:['backstab','smokebomb','pickpocket'],t2:['assassinate','poisonblade','shadowstep'],subs:['assassin','trickster'],g:'dagger'},
+  cleric:{name:'Cleric',role:'Healer / Support',perk:'Healing you give restores +1 health',move:3,starter:'mend',t1:['purify','bless','sanctground'],t2:['revive','sanctuary','divinewrath'],subs:['lightbringer','inquisitor'],g:'sun'}
 };
 
 // tgt: enemy (on your tile) | range (enemy within r) | tile (a tile within r) | ally (hero within r) | self | none
 const SKILLS = {
-  shove:{name:'Shove',lim:'room',tgt:'enemy',desc:'Push a monster off your tile; it loses its Guard.'},
+  shove:{name:'Shove',lim:'room',tgt:'enemy',desc:'Push a monster off your tile, remove its Guard, and gain 1 shield this round.'},
   taunt:{name:'Taunt',lim:'room',tgt:'self',desc:'Monsters on your tile target you; +1 defense this round.'},
   shieldwall:{name:'Shield Wall',lim:'room',tgt:'enemy',desc:'Block the next 2 damage to you. The target is Staggered.',combo:'applies Staggered'},
   cleave:{name:'Cleave',lim:'room',tgt:'none',desc:'Attack every monster on your tile.',combo:'triggers Chilled: x2 damage'},
   ironskin:{name:'Iron Skin',lim:'passive',tgt:'none',desc:'Passive: ignore the first damage each round.'},
-  rally:{name:'Rally',lim:'floor',tgt:'none',desc:'Every hero heals 1 and shakes off Silence.'},
+  rally:{name:'Rally',lim:'floor',tgt:'none',desc:'Every hero heals 2 and shakes off Silence.'},
   whirlwind:{name:'Whirlwind',lim:'floor',tgt:'none',desc:'Attack all monsters on your tile and adjacent tiles at -1.'},
   keeneye:{name:'Keen Eye',lim:'room',tgt:'none',desc:'Reveal up to 2 face-down tiles within 2 (traps stay armed).'},
   pindown:{name:'Pin Down',lim:'room',tgt:'range',r:2,desc:'Target cannot move or flee next round.',combo:'applies Marked'},
@@ -36,11 +36,11 @@ const SKILLS = {
   headshot:{name:'Headshot',lim:'room',tgt:'range',r:3,desc:'Attack at +2 from up to 3 tiles.',combo:'triggers Staggered: auto-hit'},
   trapmaster:{name:'Trap Master',lim:'passive',tgt:'none',desc:'Passive: party disarms traps on entry automatically.'},
   huntersmark:{name:"Hunter's Mark",lim:'floor',tgt:'range',r:3,desc:'Target takes +1 from all sources until it dies.',combo:'applies Marked'},
-  spark:{name:'Spark',lim:'room',tgt:'range',r:2,desc:'Ranged attack at -1 from up to 2 tiles.'},
-  fireball:{name:'Fireball',lim:'room',tgt:'tile',r:2,el:'Fire',desc:'2 damage to every monster on a tile within 2.',combo:'applies Burning'},
+  spark:{name:'Spark',lim:'room',tgt:'range',r:2,desc:'Ranged attack at -1 and +1 damage from up to 2 tiles.'},
+  fireball:{name:'Fireball',lim:'room',tgt:'tile',r:2,el:'Fire',desc:'3 damage to every monster on a tile within 2.',combo:'applies Burning'},
   frostnova:{name:'Frost Nova',lim:'room',tgt:'none',el:'Frost',desc:'All monsters on your tile lose their next action.',combo:'applies Chilled'},
-  arcbolt:{name:'Arc Bolt',lim:'room',tgt:'none',desc:'1 damage to up to 3 monsters within 2.',combo:'triggers Burning: spreads'},
-  meteor:{name:'Meteor',lim:'floor',tgt:'tile',r:3,el:'Fire',desc:'4 damage to a tile, 1 to adjacent tiles.',combo:'applies Burning'},
+  arcbolt:{name:'Arc Bolt',lim:'room',tgt:'none',desc:'2 damage to up to 3 monsters within 2.',combo:'triggers Burning: spreads'},
+  meteor:{name:'Meteor',lim:'floor',tgt:'tile',r:3,el:'Fire',desc:'5 damage to a tile, 2 to adjacent tiles.',combo:'applies Burning'},
   timewarp:{name:'Time Warp',lim:'floor',tgt:'ally',r:9,desc:'One other hero gets a fresh action now.'},
   manasurge:{name:'Mana Surge',lim:'floor',tgt:'none',desc:'Refresh all your per-room skills.'},
   lockpick:{name:'Lockpick',lim:'passive',tgt:'none',desc:'Passive: open Locked Doors on 3+ with no Key.'},
@@ -50,7 +50,7 @@ const SKILLS = {
   assassinate:{name:'Assassinate',lim:'floor',tgt:'enemy',desc:'Kill a non-boss with 3 or less health.',combo:'triggers Staggered: works on 5 or less'},
   poisonblade:{name:'Poison Blade',lim:'passive',tgt:'none',desc:'Passive: your hits deal +1 damage.'},
   shadowstep:{name:'Shadow Step',lim:'room',tgt:'range',r:5,el:'Shadow',desc:'Step to a monster within 5 and attack at +1.',combo:'applies Shadowed'},
-  mend:{name:'Mend',lim:'room',tgt:'ally',r:1,desc:'Heal 1 to a hero on or next to your tile.'},
+  mend:{name:'Mend',lim:'room',tgt:'ally',r:1,desc:'Heal 2 to a hero on or next to your tile.'},
   purify:{name:'Purify',lim:'room',tgt:'ally',r:1,el:'Holy',desc:'Remove one Curse or Wound from a nearby hero.',combo:'triggers Hallowed: heal party 1, 2 dmg'},
   bless:{name:'Bless',lim:'room',tgt:'ally',r:1,desc:'Hero gets +1 to all rolls this round; their next hit applies Hallowed.'},
   sanctground:{name:'Sanctified Ground',lim:'room',tgt:'none',desc:'Heroes on your tile take 1 less damage this round.'},
@@ -62,11 +62,11 @@ const SKILLS = {
   bloodrage:{name:'Bloodrage',lim:'room',tgt:'enemy',desc:'Take 1 damage; attack rolling 2 dice, keep the best.'},
   trailblaze:{name:'Trailblaze',lim:'floor',tgt:'none',desc:'Every hero gets +1 movement this round (and next turn).'},
   deadeye:{name:'Deadeye',lim:'floor',tgt:'range',r:3,desc:'Automatic hit from up to 3 tiles.'},
-  inferno:{name:'Inferno',lim:'floor',tgt:'tile',r:2,el:'Fire',desc:'3 damage to every monster on a tile and set it Burning.',combo:'applies Burning'},
+  inferno:{name:'Inferno',lim:'floor',tgt:'tile',r:2,el:'Fire',desc:'4 damage to every monster on a tile and set it Burning.',combo:'applies Burning'},
   rewind:{name:'Rewind',lim:'floor',tgt:'ally',r:9,desc:'Remove the most recent Mishap from any hero.'},
   vanish:{name:'Vanish',lim:'floor',tgt:'enemy',desc:'Slip past: on 4+ a non-boss is removed and drops its loot.'},
   sleight:{name:'Sleight of Hand',lim:'floor',tgt:'none',desc:'Lift a Rare item from the shadows.'},
-  radiantburst:{name:'Radiant Burst',lim:'floor',tgt:'none',el:'Holy',desc:'Every hero heals 2 and cures 1 Wound.'},
+  radiantburst:{name:'Radiant Burst',lim:'floor',tgt:'none',el:'Holy',desc:'Every hero heals 3 and cures 1 Wound.'},
   smitewicked:{name:'Smite the Wicked',lim:'floor',tgt:'range',r:2,el:'Holy',desc:'Burn away one of your Mishaps as 3 damage.'}
 };
 
@@ -88,7 +88,7 @@ const CAPS = {
   worldbreaker:{name:'Worldbreaker',desc:'Make 3 attacks; each hit deals 1 to you.'},
   gambit:{name:"Hunter's Gambit",desc:'Party +2 damage for 2 rounds.'},
   killshot:{name:'Killshot',desc:'Automatic hit for triple damage; breaks armor plates instantly.'},
-  meteorstorm:{name:'Meteor Storm',desc:'3 damage to every enemy in reach.'},
+  meteorstorm:{name:'Meteor Storm',desc:'4 damage to every enemy in reach.'},
   timestop:{name:'Time Stop',desc:'Every hero takes another turn right now.'},
   deathmark:{name:'Death Mark',desc:'6 damage to one enemy (10 if it is at full health).'},
   grandheist:{name:'Grand Heist',desc:"Steal the boss's next attack and 6 gold."},
