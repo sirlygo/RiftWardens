@@ -2,6 +2,8 @@
 
 A one-screen, hot-seat fantasy dungeon crawler for 1–4 heroes. Descend through three floors, keep the torch burning, and face a final boss chosen by how you played.
 
+**Play online:** https://sirlygo.github.io/RiftWardens/
+
 ## Play
 
 Open [`dist/index.html`](dist/index.html) in a browser. The distribution page contains the game code and artwork in one file.
