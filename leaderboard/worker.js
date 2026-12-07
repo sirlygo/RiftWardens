@@ -27,8 +27,13 @@ export function cleanName(value){
 const today = () => new Date().toISOString().slice(0, 10);
 const yesterday = () => new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 const rankSql = `SELECT r.player_id, p.name, r.floors, r.rounds, r.kills, r.updated_at
-  FROM daily_runs r JOIN players p ON p.id = r.player_id
-  WHERE r.day = ? AND r.party_size = ? AND r.floors > 0
+  FROM (
+    SELECT player_id, floors, rounds, kills, updated_at,
+      ROW_NUMBER() OVER (PARTITION BY player_id
+        ORDER BY floors DESC, rounds ASC, kills DESC, updated_at ASC, id ASC) AS best_rank
+    FROM daily_runs WHERE day = ? AND party_size = ? AND floors > 0
+  ) r JOIN players p ON p.id = r.player_id
+  WHERE r.best_rank = 1
   ORDER BY r.floors DESC, r.rounds ASC, r.kills DESC, r.updated_at ASC, r.player_id ASC`;
 
 function json(data, status = 200, origin = ''){
@@ -111,9 +116,13 @@ async function route(request, env, origin){
   if(path === '/v1/me' && method === 'GET'){
     const partySize = Number(url.searchParams.get('partySize') || 1);
     if(!Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Invalid party size.', 400, origin);
+    const runId = url.searchParams.get('runId');
+    if(runId && !/^[0-9a-f-]{36}$/.test(runId)) return error('Invalid run ID.', 400, origin);
     await finalizeDay(db, yesterday());
     const fresh = await db.prepare('SELECT id, name, seals FROM players WHERE id = ?').bind(player.id).first();
-    const run = await db.prepare('SELECT id, day, party_size, floors, status FROM daily_runs WHERE player_id = ? AND day = ? AND party_size = ?').bind(player.id, today(), partySize).first();
+    const run = runId
+      ? await db.prepare('SELECT id, day, party_size, floors, status FROM daily_runs WHERE id = ? AND player_id = ? AND day = ? AND party_size = ?').bind(runId, player.id, today(), partySize).first()
+      : await db.prepare('SELECT id, day, party_size, floors, status FROM daily_runs WHERE player_id = ? AND day = ? AND party_size = ? ORDER BY started_at DESC, id DESC LIMIT 1').bind(player.id, today(), partySize).first();
     return json({player: fresh, run}, 200, origin);
   }
 
@@ -121,11 +130,8 @@ async function route(request, env, origin){
     const body = await bodyOf(request), partySize = body?.partySize;
     if(!Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Choose 1 to 4 heroes.', 400, origin);
     const day = today(), now = Date.now(), id = crypto.randomUUID();
-    await db.prepare('INSERT OR IGNORE INTO daily_runs (id, player_id, day, party_size, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, player.id, day, partySize, now, now).run();
-    const run = await db.prepare('SELECT id, day, party_size, floors, rounds, status FROM daily_runs WHERE player_id = ? AND day = ? AND party_size = ?').bind(player.id, day, partySize).first();
-    if(run.status === 'finished') return error('Today’s ranked attempt is complete.', 409, origin);
-    if(run.floors > 0) return error('Continue your saved daily run to keep today’s score.', 409, origin);
-    return json({...dailyConfig(day), partySize, runId:run.id}, 200, origin);
+    await db.prepare('INSERT INTO daily_runs (id, player_id, day, party_size, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, player.id, day, partySize, now, now).run();
+    return json({...dailyConfig(day), partySize, runId:id}, 200, origin);
   }
 
   if((path === '/v1/runs/progress' || path === '/v1/runs/finish') && method === 'POST'){

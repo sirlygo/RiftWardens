@@ -43,7 +43,7 @@ async function ensureWarden(name){
 }
 function dailySnapshot(g){ return {runId:g.dailyRunId, day:g.dailyDate, partySize:g.partySize || g.heroes.length, floors:g.stats.floorsCleared, rounds:g.stats.rounds, kills:g.stats.kills}; }
 async function syncDaily(snapshot, final){
-  const me = await dailyRequest('/v1/me?partySize=' + snapshot.partySize);
+  const me = await dailyRequest('/v1/me?partySize=' + snapshot.partySize + '&runId=' + encodeURIComponent(snapshot.runId));
   if(!me.run || me.run.id !== snapshot.runId || me.run.day !== snapshot.day) throw new Error('This daily attempt can no longer be submitted.');
   if(me.run.status === 'finished') return;
   for(let floor = me.run.floors + 1; floor <= snapshot.floors; floor++)
@@ -1544,7 +1544,7 @@ function vSetup(){
   <div><div class="lbl">Run modifier</div><div class="chips">${S.daily ? `<span class="chip on">${esc(MODS[S.mod][0])}</span>` : Object.entries(MODS).map(([k, m]) => `<button class="chip ${S.mod === k ? 'on' : ''}" data-a="smod" data-v="${k}" title="${esc(m[1])}">${m[0]}</button>`).join('')}</div><p class="note">${esc(MODS[S.mod][1])}</p></div>
   <div><div class="lbl">Length</div><div class="chips">${S.daily ? '<span class="chip on">Endless</span>' : `<button class="chip ${!S.quick ? 'on' : ''}" data-a="squick" data-v="0">Full (3 floors)</button><button class="chip ${S.quick ? 'on' : ''}" data-a="squick" data-v="1">Quick (2 floors)</button>`}</div></div>
   <div><div class="lbl">${S.daily ? 'Daily seed (UTC)' : 'Seed (optional)'}</div><input data-in="seed" value="${esc(S.seed)}" placeholder="random" maxlength="24" aria-label="Seed" ${S.daily ? 'readonly' : ''}></div></div>
-  ${S.daily ? `<div class="daily-note"><label class="lbl" for="leaderboard-name">Leaderboard name</label><input id="leaderboard-name" data-in="leaderboardName" value="${esc(S.playerName)}" maxlength="20" aria-label="Leaderboard name"><p class="note">Each party size has its own daily leaderboard. Clear as many floors as you can, then bank your score at Camp or play until you fall. The top three in each bracket earn Rift Seals for future cosmetics.</p></div>` : ''}
+  ${S.daily ? `<div class="daily-note"><label class="lbl" for="leaderboard-name">Leaderboard name</label><input id="leaderboard-name" data-in="leaderboardName" value="${esc(S.playerName)}" maxlength="20" aria-label="Leaderboard name"><p class="note">Replay as often as you like today. Your best score in each party size counts. Clear floors, then bank your score at Camp or play until you fall. The top three in each bracket earn Rift Seals for future cosmetics.</p></div>` : ''}
   <div class="go"><button class="btn big" data-a="characters">Continue</button></div></section>`;
 }
 function vCharacters(){
@@ -1728,7 +1728,7 @@ function vEnd(){
   return `<section class="endscr ${G.won ? 'won' : 'lost'}"><div class="tcard"><p class="lbl">${G.daily ? 'Daily Endless · ' + esc(G.dailyDate) + ' UTC' : G.won ? 'Ending' : 'Run over'}</p><h1>${esc(G.endTitle)}</h1><p class="blurb">${esc(G.endText)}</p>${G.daily ? `<p class="q">${s.floorsCleared} ${s.floorsCleared === 1 ? 'floor' : 'floors'} cleared · ${s.rounds} rounds</p><p class="note">${esc(UI.dailyStatus || 'Submitting daily score…')}</p>${UI.dailyStatus?.startsWith('Score not submitted') ? '<button class="btn" data-a="retryDaily">Retry submission</button>' : ''}` : ''}
   <dl class="facts">${[['Floors cleared', s.floorsCleared], ['Monsters slain', s.kills], ['Champions', s.champs], ['Combos', s.combos], ['Mishaps', s.mishaps], ['Damage taken', s.dmg], ['Rounds', s.rounds], ['Minutes', mins], ['Fragments', G.frags], ['Ember Shards earned', G.shardsRun + (G.randomMod ? 2 : 0)]].map(f => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join('')}</dl>
   <p class="note">Seed ${esc(G.seed)}${G.stats.raid ? ' · Raid: ' + esc(RAIDS[G.stats.raid].name) : ''}</p>
-  <div class="tbtns">${G.daily ? '<button class="btn" data-a="leaderboard">Daily leaderboard</button>' : '<button class="btn big" data-a="again">New run, same party</button><button class="btn" data-a="sameseed">Retry this seed</button>'}<button class="btn ghost" data-a="title">Title</button></div></div></section>`;
+  <div class="tbtns">${G.daily ? '<button class="btn big" data-a="againDaily">Play daily again</button><button class="btn" data-a="leaderboard">Daily leaderboard</button>' : '<button class="btn big" data-a="again">New run, same party</button><button class="btn" data-a="sameseed">Retry this seed</button>'}<button class="btn ghost" data-a="title">Title</button></div></div></section>`;
 }
 async function refreshLeaderboard(){
   const day = UI.boardDay;
@@ -1745,7 +1745,7 @@ async function refreshLeaderboard(){
 function vLeaderboard(){
   const day = UI.boardDay || new Date().toISOString().slice(0, 10), rows = UI.board?.entries || [];
   return `<section class="setup leaderboard"><header class="shead"><button class="btn ghost" data-a="title">Back</button><h2>Daily Leaderboard</h2><span></span></header>
-  <p class="note">One ranked endless run per party size each day. Highest floor wins; ties go to fewer rounds, then more kills. After 00:00 UTC, places 1–3 in each bracket earn 100, 60, and 30 Rift Seals. Cosmetics arrive later.</p>
+  <p class="note">Play as many daily runs as you like. Only your best score in each party size appears. Highest floor wins; ties go to fewer rounds, then more kills. After 00:00 UTC, places 1–3 in each bracket earn 100, 60, and 30 Rift Seals. Cosmetics arrive later.</p>
   <div class="chips"><button class="chip ${day === new Date().toISOString().slice(0,10) ? 'on' : ''}" data-a="boardDay" data-v="today">Today</button><button class="chip ${day !== new Date().toISOString().slice(0,10) ? 'on' : ''}" data-a="boardDay" data-v="yesterday">Yesterday</button><button class="mini" data-a="refreshBoard">Refresh</button></div>
   <div class="chips" aria-label="Party size">${[1,2,3,4].map(n => `<button class="chip ${UI.boardSize === n ? 'on' : ''}" data-a="boardSize" data-v="${n}">${n} ${n === 1 ? 'hero' : 'heroes'}</button>`).join('')}</div>
   <p class="note">${esc(day)} UTC · ${UI.board?.final ? 'Final standings' : 'Live standings'}</p>
@@ -1794,6 +1794,7 @@ const ACT = {
   title(){ G = null; UI.screen = 'title'; UI.modal = null; },
   continue(){ try { G = JSON.parse(localStorage.getItem('rw_run')); UI.modal = null; if(G.daily && !G.dailyRunId) G.daily = false; if(G.screen === 'end') G.screen = 'map'; } catch(e){ G = null; } },
   daily(){ const day = new Date().toISOString().slice(0, 10); newSetup(); const S = UI.setup, mods = ['torchbearer','glass','pacifist','hoard','champnight','standard']; S.daily = true; S.day = day; S.seed = 'DAILY-' + day; S.mod = mods[hashSeed(day) % mods.length]; S.playerName = P.leaderboardName || 'Warden'; const rels = Object.keys(RELICS).filter(k => RELICS[k].start); S.heroes.forEach((hero, i) => { hero.offers = rels.slice().sort((a, b) => hashSeed(day + i + a) - hashSeed(day + i + b)).slice(0, 3); hero.relic = hero.offers[0]; }); UI.screen = 'setup'; window.scrollTo(0, 0); UI.modal = {title: 'Daily Endless Run', body: `<p>Choose 1 to 4 heroes. Each party size has its own daily standings and top-three rewards for <b>${esc(day)} UTC</b>. Descend as far as you can and bank your score at Camp.</p>`, opts: [{label: 'OK', fn: () => {}}]}; },
+  againDaily(){ G = null; ACT.daily(); },
   leaderboard(){ G = null; UI.screen = 'leaderboard'; UI.boardDay = new Date().toISOString().slice(0,10); window.scrollTo(0, 0); refreshLeaderboard(); return 1; },
   boardDay(v){ UI.boardDay = v === 'yesterday' ? new Date(Date.now() - 86400000).toISOString().slice(0,10) : new Date().toISOString().slice(0,10); refreshLeaderboard(); return 1; },
   boardSize(v){ UI.boardSize = Math.max(1, Math.min(4, Number(v) || 1)); refreshLeaderboard(); return 1; },

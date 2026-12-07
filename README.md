@@ -16,7 +16,7 @@ The painted title scene, floor texture, Warden portraits, bestiary, and raid bos
 
 ## Daily Endless Run
 
-Daily runs use a shared UTC seed and continue past floor three. Choose 1–4 heroes; each party size has its own leaderboard. You get one ranked attempt per party size per day. Clear floors and bank your score at Camp or play until the party falls. The highest floor wins, with fewer rounds and then more kills breaking ties.
+Daily runs use a shared UTC seed and continue past floor three. Choose 1–4 heroes; each party size has its own leaderboard. Play as many attempts as you like during the UTC day. Clear floors and bank your score at Camp or play until the party falls. Only your best attempt in each party size counts. The highest floor wins, with fewer rounds and then more kills breaking ties.
 
 After the day closes at 00:00 UTC, the top three players in each bracket earn 100, 60, and 30 Rift Seals. Seals are stored with a Warden Key; save that key to restore your balance on another device. A cosmetic shop is planned but is not available yet.
 

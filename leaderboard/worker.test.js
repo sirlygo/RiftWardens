@@ -8,6 +8,7 @@ class D1TestDatabase {
   constructor(){
     this.sqlite = new DatabaseSync(':memory:');
     this.sqlite.exec(readFileSync(new URL('./migrations/0001_init.sql', import.meta.url), 'utf8'));
+    this.sqlite.exec(readFileSync(new URL('./migrations/0002_replayable_daily.sql', import.meta.url), 'utf8'));
   }
   prepare(sql){
     const database = this;
@@ -51,7 +52,7 @@ test('daily config is fixed and input names are bounded', () => {
   assert.equal(cleanName('<script>'), null);
 });
 
-test('ranked progress is ordered and podium awards are credited once', async () => {
+test('replays keep each best score and podium awards are credited once', async () => {
   const server = env();
   const players = [];
   for(const name of ['Bram','Ilsa','Corvin']){
@@ -75,7 +76,23 @@ test('ranked progress is ordered and podium awards are credited once', async () 
   const today = new Date().toISOString().slice(0,10);
   const leaderboard = await call(server, `/v1/leaderboard?day=${today}&partySize=1`);
   assert.deepEqual(leaderboard.body.entries.map(row=>row.name), ['Bram','Ilsa','Corvin']);
-  assert.equal((await call(server, '/v1/runs/start', {method:'POST',token:players[0].token,data:{partySize:1}})).status, 409);
+  const replay = await call(server, '/v1/runs/start', {method:'POST',token:players[0].token,data:{partySize:1}});
+  assert.equal(replay.status, 200);
+  assert.notEqual(replay.body.runId, players[0].runId);
+  assert.equal((await call(server, `/v1/me?partySize=1&runId=${players[0].runId}`, {token:players[0].token})).body.run.id, players[0].runId);
+  assert.equal((await call(server, `/v1/me?partySize=1&runId=${replay.body.runId}`, {token:players[0].token})).body.run.id, replay.body.runId);
+  assert.equal((await call(server, '/v1/runs/progress', {method:'POST',token:players[0].token,data:{runId:replay.body.runId,partySize:1,floors:1,rounds:12,kills:3}})).status, 200);
+  assert.equal((await call(server, '/v1/runs/finish', {method:'POST',token:players[0].token,data:{runId:replay.body.runId,partySize:1,floors:1,rounds:12,kills:3}})).status, 200);
+  const afterWeakReplay = await call(server, `/v1/leaderboard?day=${today}&partySize=1`);
+  assert.deepEqual(afterWeakReplay.body.entries.map(row=>row.name), ['Bram','Ilsa','Corvin']);
+  assert.equal(afterWeakReplay.body.entries[0].floors, 3);
+  const improvement = await call(server, '/v1/runs/start', {method:'POST',token:players[0].token,data:{partySize:1}});
+  assert.equal(improvement.status, 200);
+  for(let floor=1;floor<=4;floor++) assert.equal((await call(server, '/v1/runs/progress', {method:'POST',token:players[0].token,data:{runId:improvement.body.runId,partySize:1,floors:floor,rounds:floor*8,kills:floor*4}})).status, 200);
+  assert.equal((await call(server, '/v1/runs/finish', {method:'POST',token:players[0].token,data:{runId:improvement.body.runId,partySize:1,floors:4,rounds:32,kills:16}})).status, 200);
+  const afterImprovement = await call(server, `/v1/leaderboard?day=${today}&partySize=1`);
+  assert.deepEqual(afterImprovement.body.entries.map(row=>row.name), ['Bram','Ilsa','Corvin']);
+  assert.equal(afterImprovement.body.entries[0].floors, 4);
   for(const partySize of [2,3,4]){
     const extra = await call(server, '/v1/runs/start', {method:'POST',token:players[0].token,data:{partySize}});
     assert.equal(extra.status, 200);
