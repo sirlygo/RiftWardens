@@ -251,19 +251,19 @@ details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--acc)}
 .tile.reach{box-shadow:inset 0 0 0 3px var(--acc),0 0 16px color-mix(in srgb,var(--acc) 60%,transparent)}
 .ticon{filter:drop-shadow(0 2px 3px #000);z-index:1}
 .hcard,.ccard,.hero,.prow,.gcard,.gboss,.modal{background:linear-gradient(145deg,rgba(42,32,24,.94),rgba(21,17,15,.95));box-shadow:inset 0 1px 0 rgba(255,228,181,.08),0 12px 28px rgba(0,0,0,.22)}
-.portrait,.tok.art{background-image:url('assets/warden-portraits.webp');background-repeat:no-repeat}
-.portrait{height:148px;margin:-14px -14px 14px;border-radius:10px 10px 0 0;background-size:500% auto;box-shadow:inset 0 -35px 28px -12px rgba(18,12,10,.9)}
-.portrait.warrior,.tok.art.warrior{background-position:0% 7%}
-.portrait.ranger,.tok.art.ranger{background-position:25% 7%}
-.portrait.mage,.tok.art.mage{background-position:50% 7%}
-.portrait.rogue,.tok.art.rogue{background-position:75% 7%}
-.portrait.cleric,.tok.art.cleric{background-position:100% 7%}
-.tok.art{padding:0;border:2px solid var(--hc);background-size:500% auto;background-color:#1a1410}
+.portrait,.tok.art{background-image:var(--race-art);background-repeat:no-repeat;background-size:cover;background-position:center 28%}
+.portrait{position:relative;height:148px;margin:-14px -14px 14px;border-radius:10px 10px 0 0;box-shadow:inset 0 -35px 28px -12px rgba(18,12,10,.9)}
+.race-human{--race-art:url('assets/races/human.webp')}.race-dwarf{--race-art:url('assets/races/dwarf.webp')}.race-elf{--race-art:url('assets/races/elf.webp')}.race-orc{--race-art:url('assets/races/orc.webp')}
+.race-halfling{--race-art:url('assets/races/halfling.webp')}.race-tiefling{--race-art:url('assets/races/tiefling.webp')}.race-goblin{--race-art:url('assets/races/goblin.webp')}.race-dragonborn{--race-art:url('assets/races/dragonborn.webp')}
+.class-emblem{position:absolute;right:10px;bottom:10px;width:42px;height:42px;padding:7px;border-radius:50%;background:rgba(18,12,8,.9);border:2px solid var(--hc);box-shadow:0 3px 12px #000}
+.class-choice{display:inline-flex;align-items:center;gap:6px}
+.class-choice::before{content:"";display:block;flex:none;width:25px;height:25px;border-radius:50%;background:url('assets/warden-portraits.webp') var(--class-x) 7% / 500% auto;box-shadow:0 0 0 1px rgba(255,225,180,.35)}
+.class-choice.warrior{--class-x:0%}.class-choice.ranger{--class-x:25%}.class-choice.mage{--class-x:50%}.class-choice.rogue{--class-x:75%}.class-choice.cleric{--class-x:100%}
+.tok.art{padding:0;border:2px solid var(--hc);background-color:#1a1410}
 .tok.art svg{display:none}
 .tok.art.sm{border-width:1px}
 .tok.art.lg{background-image:none}
-.tok.art.lg::before{content:"";display:block;width:48px;height:48px;border:2px solid var(--hc);border-radius:50%;background-image:url('assets/warden-portraits.webp');background-size:500% auto;background-position:var(--portrait-x) 7%}
-.tok.art.warrior{--portrait-x:0%}.tok.art.ranger{--portrait-x:25%}.tok.art.mage{--portrait-x:50%}.tok.art.rogue{--portrait-x:75%}.tok.art.cleric{--portrait-x:100%}
+.tok.art.lg::before{content:"";display:block;width:48px;height:48px;border:2px solid var(--hc);border-radius:50%;background-image:var(--race-art);background-size:cover;background-position:center 28%}
 .mon{padding:0;background:#14100e;overflow:visible}
 .mon .creature-art{border-radius:7px}
 .creature-art,.raid-art{display:block;width:100%;height:100%;background-repeat:no-repeat;background-color:#171215}

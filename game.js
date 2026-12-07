@@ -84,7 +84,7 @@ const SP = {
  flame:'<path d="M16 3c5 7 8 11 8 16a8 8 0 01-16 0c0-5 3-9 8-16z" fill="#ff8a2c"/><path d="M16 13c2.5 3 4 5.5 4 8a4 4 0 01-8 0c0-2.5 1.5-5 4-8z" fill="#ffe08a"/>'
 };
 const spr = (k, c) => `<svg viewBox="0 0 32 32" aria-hidden="true">${(SP[k] || SP.skull).replace(/@/g, c || GLYPHC[k] || '#ddd')}</svg>`;
-const portrait = cls => `portrait ${cls}`;
+const portrait = race => `portrait race-${race}`;
 const PAINTED_CREATURES = new Set(['skull','rat','beast','ghost','knight','slime','wisp','golem','imp','bat','eye','goblin','hag','girl','dragon','angel']);
 const creature = (g, c) => `<span class="creature-art ${PAINTED_CREATURES.has(g) ? 'painted' : ''} creature-${g}">${spr(g, c)}</span>`;
 const bossPortrait = (id, g) => `<span class="raid-art raid-${id}">${spr(g)}</span>`;
@@ -1473,10 +1473,10 @@ function vTitle(){
 }
 function vSetup(){
   const S = UI.setup;
-  const card = (h, i) => `<div class="hcard" style="--hc:${COLORS[i]}"><div class="${portrait(h.cls)}" role="img" aria-label="${esc(CLASSES[h.cls].name)} portrait"></div><div class="hhead"><span class="tok art ${h.cls}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><input data-in="name" data-i="${i}" value="${esc(h.name)}" maxlength="14" aria-label="Hero ${i+1} name"></div>
+  const card = (h, i) => `<div class="hcard" style="--hc:${COLORS[i]}"><div class="${portrait(h.race)}" role="img" aria-label="${esc(RACES[h.race].name)} ${esc(CLASSES[h.cls].name)} portrait"><span class="class-emblem" aria-hidden="true">${spr(CLASSES[h.cls].g, '#ffe6b5')}</span></div><div class="hhead"><span class="tok art race-${h.race}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><input data-in="name" data-i="${i}" value="${esc(h.name)}" maxlength="14" aria-label="Hero ${i+1} name"></div>
     <div class="lbl">Race</div><div class="chips">${Object.entries(RACES).map(([k, r]) => `<button class="chip ${h.race === k ? 'on' : ''}" data-a="srace" data-v="${i}:${k}" title="${esc(r.trait + ' / ' + r.draw)}">${r.name}</button>`).join('')}</div>
     <p class="note">${esc(RACES[h.race].trait)}. <i>Drawback: ${esc(RACES[h.race].draw)}.</i> ${esc(RACES[h.race].hook)}</p>
-    <div class="lbl">Class</div><div class="chips">${Object.entries(CLASSES).map(([k, c]) => `<button class="chip ${h.cls === k ? 'on' : ''}" data-a="scls" data-v="${i}:${k}">${c.name}</button>`).join('')}</div>
+    <div class="lbl">Class</div><div class="chips">${Object.entries(CLASSES).map(([k, c]) => `<button class="chip class-choice ${k} ${h.cls === k ? 'on' : ''}" data-a="scls" data-v="${i}:${k}">${c.name}</button>`).join('')}</div>
     <p class="note">${esc(CLASSES[h.cls].role)}. Move ${CLASSES[h.cls].move}. Starts with ${esc(SKILLS[CLASSES[h.cls].starter].name)}: ${esc(SKILLS[CLASSES[h.cls].starter].desc)}</p>
     <div class="lbl">Starting relic <button class="mini" data-a="reroll" data-v="${i}" ${P.shards < 1 ? 'disabled' : ''}>Reroll (1 Shard)</button></div>
     <div class="relics">${h.offers.map(r => `<button class="rel ${h.relic === r ? 'on' : ''}" data-a="srelic" data-v="${i}:${r}"><b>${esc(RELICS[r].name)}</b><span>${esc(RELICS[r].desc)}</span></button>`).join('')}</div></div>`;
@@ -1520,7 +1520,7 @@ function tileView(t, i, h){
     const ms = liveMons(t);
     if(ms.length) inner += `<div class="mons">${ms.slice(0, 4).map(m => monChip(m, h)).join('')}</div>`;
   }
-  if(heroes.length) inner += `<div class="heroes">${heroes.map(x => `<span class="tok art ${x.cls} sm ${x === h ? 'me' : ''} ${x.down ? 'down' : ''}" style="--hc:${x.color}" title="${esc(x.name)}">${spr(CLASSES[x.cls].g, '#1a1410')}</span>`).join('')}</div>`;
+  if(heroes.length) inner += `<div class="heroes">${heroes.map(x => `<span class="tok art race-${x.race} sm ${x === h ? 'me' : ''} ${x.down ? 'down' : ''}" style="--hc:${x.color}" title="${esc(x.name)}">${spr(CLASSES[x.cls].g, '#1a1410')}</span>`).join('')}</div>`;
   return `<div class="tile ${t.rev ? 'rev' : 'hid'} ${reach ? 'reach' : ''} ${heroes.includes(h) ? 'here' : ''}" ${reach ? `data-a="tile" data-v="${i}" role="button" tabindex="0" aria-label="Move to ${String.fromCharCode(65 + t.x)}${t.y + 1}"` : ''}><span class="coord">${String.fromCharCode(65 + t.x)}${t.y + 1}</span>${inner}</div>`;
 }
 function vTop(){
@@ -1576,7 +1576,7 @@ function vArena(h){
   return `<div class="arena ${e.kind}"><div class="bossrow"><button class="boss ${can ? 'hit' : ''}" ${bossClick} title="${esc(b.name)}">${e.kind === 'floor' ? intentBadge(b) : ''}${bossPortrait(e.id, b.g)}${b.ct ? `<span class="ctag" style="color:${TAGS[b.ct].c}">${TAGS[b.ct].i}</span>` : ''}</button>
   <div class="binfo"><h2>${esc(b.name)}</h2><p class="ph">Phase ${e.phase}${b.n ? ` · defense ${b.n}${b.guard ? '+2' : ''}` : ''}</p>${hpRow}${plates}${shell}${mech}</div></div>
   <div class="adds">${e.adds.filter(m => !m.dead).map(m => monChip(m, h, true)).join('') || '<p class="muted">No adds.</p>'}</div>
-  <div class="party-row">${G.heroes.map(x => `<span class="tok art ${x.cls} lg ${x === h ? 'me' : ''} ${x.down ? 'down' : ''} ${x.f.frozen ? 'frozen' : ''}" style="--hc:${x.color}" title="${esc(x.name)}">${spr(CLASSES[x.cls].g, '#1a1410')}<b>${esc(x.name)}</b>${hpPips(x.hp, maxHp(x))}</span>`).join('')}</div></div>`;
+  <div class="party-row">${G.heroes.map(x => `<span class="tok art race-${x.race} lg ${x === h ? 'me' : ''} ${x.down ? 'down' : ''} ${x.f.frozen ? 'frozen' : ''}" style="--hc:${x.color}" title="${esc(x.name)}">${spr(CLASSES[x.cls].g, '#1a1410')}<b>${esc(x.name)}</b>${hpPips(x.hp, maxHp(x))}</span>`).join('')}</div></div>`;
 }
 function vHero(h){
   if(!h) return '';
@@ -1601,7 +1601,7 @@ function vHero(h){
   }
   const gear = ['W','A','T'].map(s => { const it = h.gear[s] && item(h.gear[s]); return `<li><span class="slot">${{W:'Weapon',A:'Armor',T:'Trinket'}[s]}</span>${it ? `<span class="r${it.r}" title="${esc(it.perk || '')}">${esc(it.name)}${it.tag ? ` <em style="color:${TAGC[it.tag]}">${it.tag}</em>` : ''}${it.cursed ? ' (cursed)' : ''}</span>` : '<span class="muted">empty</span>'}</li>`; }).join('');
   const mis = h.mishaps.map(m => `<span class="mis ${MISHAPS[m.id].k}" title="${esc(MISHAPS[m.id].desc)}">${esc(MISHAPS[m.id].name)}</span>`).join('') + h.scars.map(s => `<span class="mis scar" title="${esc(SCARS[s].desc)}">${esc(SCARS[s].name)}</span>`).join('');
-  return `<div class="hero" style="--hc:${h.color}"><div class="hhead"><span class="tok art ${h.cls}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><div><h3>${esc(h.name)}'s turn</h3><p>${RACES[h.race].name} ${CLASSES[h.cls].name}${h.sub ? ' · ' + SUBS[h.sub].name : ''} · level ${h.lvl}</p></div></div>
+  return `<div class="hero" style="--hc:${h.color}"><div class="hhead"><span class="tok art race-${h.race}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><div><h3>${esc(h.name)}'s turn</h3><p>${RACES[h.race].name} ${CLASSES[h.cls].name}${h.sub ? ' · ' + SUBS[h.sub].name : ''} · level ${h.lvl}</p></div></div>
   <div class="hstats"><span>Health ${hpPips(h.hp, maxHp(h))} ${h.hp}/${maxHp(h)}</span><span>Attack ${fmtB(atk(h))}</span><span>Defense ${def(h)}</span><span>Moves ${G.enc ? '–' : h.moves}</span><span>XP ${h.xp}${h.lvl < 4 ? '/' + LV[h.lvl + 1] : ''}</span></div>
   ${h.acted ? '<p class="note">Action used.' + (!G.enc && h.moves ? ' You can still move.' : '') + '</p>' : ''}
   <div class="acts">${acts.join('')}</div>${duel}
@@ -1614,14 +1614,14 @@ function vHero(h){
   <button class="btn end" data-a="end">End turn</button></div>`;
 }
 function vParty(h){
-  return `<div class="party">${G.heroes.map(x => `<div class="prow ${x === h ? 'me' : ''} ${x.down ? 'down' : ''}" style="--hc:${x.color}"><span class="tok art ${x.cls} sm">${spr(CLASSES[x.cls].g, '#1a1410')}</span><b>${esc(x.name)}</b><span>${x.down ? 'DOWNED' : hpPips(x.hp, maxHp(x))}</span><small>L${x.lvl} ${x.mishaps.length ? '· ' + x.mishaps.length + ' mishap' + (x.mishaps.length > 1 ? 's' : '') : ''}</small></div>`).join('')}</div>`;
+  return `<div class="party">${G.heroes.map(x => `<div class="prow ${x === h ? 'me' : ''} ${x.down ? 'down' : ''}" style="--hc:${x.color}"><span class="tok art race-${x.race} sm">${spr(CLASSES[x.cls].g, '#1a1410')}</span><b>${esc(x.name)}</b><span>${x.down ? 'DOWNED' : hpPips(x.hp, maxHp(x))}</span><small>L${x.lvl} ${x.mishaps.length ? '· ' + x.mishaps.length + ' mishap' + (x.mishaps.length > 1 ? 's' : '') : ''}</small></div>`).join('')}</div>`;
 }
 function vCamp(){
   const C = G.camp;
   const heroCard = h => {
     const curable = h.mishaps.map((m, i) => { const M = MISHAPS[m.id]; const need = partyR('ironwill') ? 1 : 2; const warn = M.scar && m.c === need - 1 ? ` <em class="warnt">evolves next Camp into ${SCARS[M.scar].name}</em>` : ''; let btn = ''; if(M.k === 'wound') btn = `<button class="mini" data-a="cure" data-v="${h.id}:${i}" ${G.gold < 1 ? 'disabled' : ''}>Cure (1 gold)</button>`; else if(M.k === 'curse') btn = `<button class="mini" data-a="cure" data-v="${h.id}:${i}" ${h.xp - LV[h.lvl] < 2 ? 'disabled' : ''}>Cleanse (2 XP)</button>`; else btn = `<button class="mini" data-a="cure" data-v="${h.id}:${i}" ${G.gold < 1 ? 'disabled' : ''}>Rest it off (1 gold)</button>`; return `<li><span class="mis ${M.k}">${esc(M.name)}</span> ${esc(M.desc)}${warn} ${btn}</li>`; }).join('');
     const gear = ['W','A','T'].map(s => { const it = h.gear[s] && item(h.gear[s]); return `<li><span class="slot">${{W:'Weapon',A:'Armor',T:'Trinket'}[s]}</span>${it ? `<span class="r${it.r}" title="${esc(it.perk || '')}">${esc(it.name)}${it.atk ? ' +' + it.atk + ' atk' : ''}${it.def ? ' +' + it.def + ' def' : ''}${it.tag ? ' · ' + it.tag : ''}</span> ${it.cursed ? '<em>cursed</em>' : `<button class="mini" data-a="unequip" data-v="${h.id}:${s}">Unequip</button>`}` : '<span class="muted">empty</span>'}</li>`; }).join('');
-    return `<div class="ccard" style="--hc:${h.color}"><div class="hhead"><span class="tok art ${h.cls}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><div><h3>${esc(h.name)}</h3><p>${RACES[h.race].name} ${CLASSES[h.cls].name}${h.sub ? ' · ' + SUBS[h.sub].name : ''} · level ${h.lvl} · ${h.hp}/${maxHp(h)} health · ${h.xp} XP</p></div></div>
+    return `<div class="ccard" style="--hc:${h.color}"><div class="hhead"><span class="tok art race-${h.race}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><div><h3>${esc(h.name)}</h3><p>${RACES[h.race].name} ${CLASSES[h.cls].name}${h.sub ? ' · ' + SUBS[h.sub].name : ''} · level ${h.lvl} · ${h.hp}/${maxHp(h)} health · ${h.xp} XP</p></div></div>
     ${canLevel(h) ? `<button class="btn lvl" data-a="level" data-v="${h.id}">Level up to ${h.lvl + 1}</button>` : h.lvl < 4 ? `<p class="note">${LV[h.lvl + 1] - h.xp} XP to level ${h.lvl + 1}.</p>` : '<p class="note">Max level.</p>'}
     <ul class="gear">${gear}</ul>${curable ? `<ul class="cures">${curable}</ul>` : ''}${h.scars.length ? `<p class="note">Scars: ${h.scars.map(s => esc(SCARS[s].name)).join(', ')}</p>` : ''}
     <div class="lbl">Shop (1 per Camp, ${price()} gold)</div><div class="chips">${['heal','oil','luck','key','antidote','bomb','smoke'].map(k => `<button class="chip" data-a="buy" data-v="${h.id}:${k}" ${C.bought[h.id] || G.gold < price() || h.pack.length >= 3 ? 'disabled' : ''} title="${esc(CONSUMABLES[k].desc)}">${esc(CONSUMABLES[k].name)}</button>`).join('')}</div>
