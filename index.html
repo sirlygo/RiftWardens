@@ -253,12 +253,17 @@ details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--acc)}
 .hcard,.ccard,.hero,.prow,.gcard,.gboss,.modal{background:linear-gradient(145deg,rgba(42,32,24,.94),rgba(21,17,15,.95));box-shadow:inset 0 1px 0 rgba(255,228,181,.08),0 12px 28px rgba(0,0,0,.22)}
 .portrait,.tok.art{background-image:var(--race-art);background-repeat:no-repeat;background-size:cover;background-position:center 28%}
 .portrait{position:relative;height:148px;margin:-14px -14px 14px;border-radius:10px 10px 0 0;box-shadow:inset 0 -35px 28px -12px rgba(18,12,10,.9)}
-.race-human{--race-art:url('assets/races/human.webp')}.race-dwarf{--race-art:url('assets/races/dwarf.webp')}.race-elf{--race-art:url('assets/races/elf.webp')}.race-orc{--race-art:url('assets/races/orc.webp')}
-.race-halfling{--race-art:url('assets/races/halfling.webp')}.race-tiefling{--race-art:url('assets/races/tiefling.webp')}.race-goblin{--race-art:url('assets/races/goblin.webp')}.race-dragonborn{--race-art:url('assets/races/dragonborn.webp')}
+.race-human.gender-male{--race-art:url('assets/races/human.webp')}.race-human.gender-female{--race-art:url('assets/races/human-female.webp')}
+.race-dwarf.gender-male{--race-art:url('assets/races/dwarf.webp')}.race-dwarf.gender-female{--race-art:url('assets/races/dwarf-female.webp')}
+.race-elf.gender-male{--race-art:url('assets/races/elf-male.webp')}.race-elf.gender-female{--race-art:url('assets/races/elf.webp')}
+.race-orc.gender-male{--race-art:url('assets/races/orc.webp')}.race-orc.gender-female{--race-art:url('assets/races/orc-female.webp')}
+.race-halfling.gender-male{--race-art:url('assets/races/halfling.webp')}.race-halfling.gender-female{--race-art:url('assets/races/halfling-female.webp')}
+.race-tiefling.gender-male{--race-art:url('assets/races/tiefling-male.webp')}.race-tiefling.gender-female{--race-art:url('assets/races/tiefling.webp')}
+.race-goblin.gender-male{--race-art:url('assets/races/goblin.webp')}.race-goblin.gender-female{--race-art:url('assets/races/goblin-female.webp')}
+.race-dragonborn.gender-male{--race-art:url('assets/races/dragonborn.webp')}.race-dragonborn.gender-female{--race-art:url('assets/races/dragonborn-female.webp')}
 .class-emblem{position:absolute;right:10px;bottom:10px;width:42px;height:42px;padding:7px;border-radius:50%;background:rgba(18,12,8,.9);border:2px solid var(--hc);box-shadow:0 3px 12px #000}
 .class-choice{display:inline-flex;align-items:center;gap:6px}
-.class-choice::before{content:"";display:block;flex:none;width:25px;height:25px;border-radius:50%;background:url('assets/warden-portraits.webp') var(--class-x) 7% / 500% auto;box-shadow:0 0 0 1px rgba(255,225,180,.35)}
-.class-choice.warrior{--class-x:0%}.class-choice.ranger{--class-x:25%}.class-choice.mage{--class-x:50%}.class-choice.rogue{--class-x:75%}.class-choice.cleric{--class-x:100%}
+.class-choice svg{display:block;flex:none;width:22px;height:22px}
 .tok.art{padding:0;border:2px solid var(--hc);background-color:#1a1410}
 .tok.art svg{display:none}
 .tok.art.sm{border-width:1px}
