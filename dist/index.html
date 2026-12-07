@@ -2454,7 +2454,7 @@ function newSetup(){
   const rels = Object.keys(RELICS).filter(k => RELICS[k].start);
   const offers = () => { const a = rels.slice().sort(() => Math.random() - .5).slice(0, 3); return a; };
   const races = ['human','dwarf','elf','orc'], cls = ['warrior','ranger','mage','rogue'];
-  UI.setup = {n: 2, mod: 'standard', quick: false, seed: '', heroes: [0,1,2,3].map(i => { const o = offers(); return {name: ['Bram','Ilsa','Corvin','Nessa'][i], race: races[i], gender: ['male','female','male','female'][i], cls: cls[i], offers: o, relic: o[0]}; })};
+  UI.setup = {n: 1, mod: 'standard', quick: false, seed: '', heroes: [0,1,2,3].map(i => { const o = offers(); return {name: ['Bram','Ilsa','Corvin','Nessa'][i], race: races[i], gender: ['male','female','male','female'][i], cls: cls[i], offers: o, relic: o[0]}; })};
 }
 const ACT = {
   setup(){ if(!UI.setup) newSetup(); UI.screen = 'setup'; G = null; window.scrollTo(0, 0); },
