@@ -1452,6 +1452,7 @@ function render(){
   let html = '';
   if(!G && s === 'title') html = vTitle();
   else if(!G && s === 'setup') html = vSetup();
+  else if(!G && s === 'characters') html = vCharacters();
   else if(!G && s === 'intro') html = vIntro();
   else if(!G && s === 'codex') html = vCodex();
   else if(s === 'map') html = vGame();
@@ -1475,6 +1476,15 @@ function vTitle(){
 }
 function vSetup(){
   const S = UI.setup;
+  return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="title">Back</button><h2>Prepare your run</h2><span></span></header>
+  <div class="srow setup-options"><div><div class="lbl">Heroes (hot-seat)</div><div class="chips">${[1,2,3,4].map(n => `<button class="chip ${S.n === n ? 'on' : ''}" data-a="sn" data-v="${n}">${n}</button>`).join('')}</div></div>
+  <div><div class="lbl">Run modifier</div><div class="chips">${Object.entries(MODS).map(([k, m]) => `<button class="chip ${S.mod === k ? 'on' : ''}" data-a="smod" data-v="${k}" title="${esc(m[1])}">${m[0]}</button>`).join('')}</div><p class="note">${esc(MODS[S.mod][1])}</p></div>
+  <div><div class="lbl">Length</div><div class="chips"><button class="chip ${!S.quick ? 'on' : ''}" data-a="squick" data-v="0">Full (3 floors)</button><button class="chip ${S.quick ? 'on' : ''}" data-a="squick" data-v="1">Quick (2 floors)</button></div></div>
+  <div><div class="lbl">Seed (optional)</div><input data-in="seed" value="${esc(S.seed)}" placeholder="random" maxlength="12" aria-label="Seed"></div></div>
+  <div class="go"><button class="btn big" data-a="characters">Continue</button></div></section>`;
+}
+function vCharacters(){
+  const S = UI.setup;
   const card = (h, i) => `<div class="hcard" style="--hc:${COLORS[i]}"><div class="${portrait(h)}" role="img" aria-label="${heroGender(h) === 'female' ? 'Female' : 'Male'} ${esc(RACES[h.race].name)} ${esc(CLASSES[h.cls].name)} portrait"><span class="class-emblem" aria-hidden="true">${spr(CLASSES[h.cls].g, '#ffe6b5')}</span></div><div class="hhead"><span class="tok art ${heroArt(h)}">${spr(CLASSES[h.cls].g, '#1a1410')}</span><input data-in="name" data-i="${i}" value="${esc(h.name)}" maxlength="14" aria-label="Hero ${i+1} name"></div>
     <div class="lbl">Race</div><div class="chips">${Object.entries(RACES).map(([k, r]) => `<button class="chip ${h.race === k ? 'on' : ''}" data-a="srace" data-v="${i}:${k}" title="${esc(r.trait + ' / ' + r.draw)}">${r.name}</button>`).join('')}</div>
     <div class="lbl">Portrait</div><div class="chips"><button class="chip ${h.gender !== 'female' ? 'on' : ''}" data-a="sgender" data-v="${i}:male">Male</button><button class="chip ${h.gender === 'female' ? 'on' : ''}" data-a="sgender" data-v="${i}:female">Female</button></div>
@@ -1483,11 +1493,7 @@ function vSetup(){
     <p class="note">${esc(CLASSES[h.cls].role)}. Move ${CLASSES[h.cls].move}. Starts with ${esc(SKILLS[CLASSES[h.cls].starter].name)}: ${esc(SKILLS[CLASSES[h.cls].starter].desc)}</p>
     <div class="lbl">Starting relic <button class="mini" data-a="reroll" data-v="${i}" ${P.shards < 1 ? 'disabled' : ''}>Reroll (1 Shard)</button></div>
     <div class="relics">${h.offers.map(r => `<button class="rel ${h.relic === r ? 'on' : ''}" data-a="srelic" data-v="${i}:${r}"><b>${esc(RELICS[r].name)}</b><span>${esc(RELICS[r].desc)}</span></button>`).join('')}</div></div>`;
-  return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="title">Back</button><h2>Gather your Wardens</h2><span></span></header>
-  <div class="srow"><div><div class="lbl">Heroes (hot-seat)</div><div class="chips">${[1,2,3,4].map(n => `<button class="chip ${S.n === n ? 'on' : ''}" data-a="sn" data-v="${n}">${n}</button>`).join('')}</div></div>
-  <div><div class="lbl">Run modifier</div><div class="chips">${Object.entries(MODS).map(([k, m]) => `<button class="chip ${S.mod === k ? 'on' : ''}" data-a="smod" data-v="${k}" title="${esc(m[1])}">${m[0]}</button>`).join('')}</div><p class="note">${esc(MODS[S.mod][1])}</p></div>
-  <div><div class="lbl">Length</div><div class="chips"><button class="chip ${!S.quick ? 'on' : ''}" data-a="squick" data-v="0">Full (3 floors)</button><button class="chip ${S.quick ? 'on' : ''}" data-a="squick" data-v="1">Quick (2 floors)</button></div></div>
-  <div><div class="lbl">Seed (optional)</div><input data-in="seed" value="${esc(S.seed)}" placeholder="random" maxlength="12" aria-label="Seed"></div></div>
+  return `<section class="setup"><header class="shead"><button class="btn ghost" data-a="setup">Back</button><h2>Gather your Wardens</h2><span></span></header>
   <div class="hcards">${S.heroes.slice(0, S.n).map(card).join('')}</div>
   <div class="go"><button class="btn big" data-a="begin">Descend</button></div></section>`;
 }
@@ -1695,10 +1701,11 @@ function newSetup(){
   UI.setup = {n: 2, mod: 'standard', quick: false, seed: '', heroes: [0,1,2,3].map(i => { const o = offers(); return {name: ['Bram','Ilsa','Corvin','Nessa'][i], race: races[i], gender: ['male','female','male','female'][i], cls: cls[i], offers: o, relic: o[0]}; })};
 }
 const ACT = {
-  setup(){ if(!UI.setup) newSetup(); UI.screen = 'setup'; G = null; },
+  setup(){ if(!UI.setup) newSetup(); UI.screen = 'setup'; G = null; window.scrollTo(0, 0); },
+  characters(){ UI.screen = 'characters'; window.scrollTo(0, 0); },
   title(){ G = null; UI.screen = 'title'; UI.modal = null; },
   continue(){ try { G = JSON.parse(localStorage.getItem('rw_run')); UI.modal = null; if(G.screen === 'end') G.screen = 'map'; } catch(e){ G = null; } },
-  daily(){ const d = new Date(), key = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; if(!UI.setup) newSetup(); const mods = ['torchbearer','glass','pacifist','hoard','champnight','standard']; UI.setup.seed = 'DAILY-' + key; UI.setup.mod = mods[hashSeed(key) % mods.length]; UI.setup.quick = false; UI.screen = 'setup'; UI.modal = {title: 'Daily Run', body: `<p>Today's seed is fixed for everyone: <b>${esc(UI.setup.seed)}</b> with the ${esc(MODS[UI.setup.mod][0])} modifier. Pick your party and descend.</p>`, opts: [{label: 'OK', fn: () => {}}]}; },
+  daily(){ const d = new Date(), key = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; if(!UI.setup) newSetup(); const mods = ['torchbearer','glass','pacifist','hoard','champnight','standard']; UI.setup.seed = 'DAILY-' + key; UI.setup.mod = mods[hashSeed(key) % mods.length]; UI.setup.quick = false; UI.screen = 'setup'; UI.modal = {title: 'Daily Run', body: `<p>Today's seed is fixed for everyone: <b>${esc(UI.setup.seed)}</b> with the ${esc(MODS[UI.setup.mod][0])} modifier. Review the run settings, then choose your party.</p>`, opts: [{label: 'OK', fn: () => {}}]}; },
   codex(){ UI.screen = 'codex'; },
   tab(v){ UI.tab = v; },
   howto(){ UI.modal = {title: 'How to Play', body: HOWTO, opts: [{label: 'Got it', fn: () => {}}]}; },
