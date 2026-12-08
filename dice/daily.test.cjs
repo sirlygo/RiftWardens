@@ -1,0 +1,42 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function game(){
+  const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const storage = new Map();
+  const context = vm.createContext({__HEADLESS:true, console, setTimeout, localStorage:{getItem:k => storage.get(k) || null, setItem:(k,v) => storage.set(k,v), removeItem:k => storage.delete(k)}});
+  vm.runInContext(script, context);
+  return code => vm.runInContext(code, context);
+}
+
+test('Dice daily seed reproduces the ring and keeps daily saves separate', () => {
+  const run = game();
+  const cfg = `{seed:'DAILY-2026-12-07',day:'2026-12-07',runId:'00000000-0000-0000-0000-000000000001'}`;
+  run(`newRun('warrior',${cfg})`);
+  const board = run('JSON.stringify(R.board)');
+  const roll = run('rnd(6)');
+  run(`newRun('warrior',${cfg})`);
+  assert.equal(run('JSON.stringify(R.board)'), board);
+  assert.equal(run('rnd(6)'), roll);
+  run('saveRun()');
+  assert.equal(run("!!localStorage.getItem('rwdice.daily.run.v1')"), true);
+  assert.equal(run("!!localStorage.getItem('rwdice.run.v1')"), false);
+  run("newRun('warrior'); saveRun()");
+  assert.equal(run("!!localStorage.getItem('rwdice.daily.run.v1')"), true);
+  assert.equal(run("!!localStorage.getItem('rwdice.run.v1')"), true);
+});
+
+test('Dice daily continues after the fifth boss', async () => {
+  const run = game();
+  run("newRun('warrior',{seed:'DAILY-2026-12-07',day:'2026-12-07',runId:'00000000-0000-0000-0000-000000000001'})");
+  run('R.stage=5; R.floorsCleared=4; BOT=()=>0; queueDailySync=()=>{}');
+  await run('stageClear()');
+  assert.equal(run('R.stage'), 1);
+  assert.equal(run('R.cycle'), 1);
+  assert.equal(run('R.floorsCleared'), 5);
+  assert.equal(run('R.over'), false);
+});

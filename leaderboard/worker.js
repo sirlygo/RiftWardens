@@ -26,12 +26,14 @@ export function cleanName(value){
 
 const today = () => new Date().toISOString().slice(0, 10);
 const yesterday = () => new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-const rankSql = `SELECT r.player_id, p.name, r.floors, r.rounds, r.kills, r.updated_at
+const tables = {hollow:{runs:'daily_runs', awards:'daily_awards'}, dice:{runs:'daily_dice_runs', awards:'daily_dice_awards'}};
+const modeOf = value => value === undefined || value === null ? 'hollow' : Object.hasOwn(tables, value) ? value : null;
+const rankSql = runs => `SELECT r.player_id, p.name, r.floors, r.rounds, r.kills, r.updated_at
   FROM (
     SELECT player_id, floors, rounds, kills, updated_at,
       ROW_NUMBER() OVER (PARTITION BY player_id
         ORDER BY floors DESC, rounds ASC, kills DESC, updated_at ASC, id ASC) AS best_rank
-    FROM daily_runs WHERE day = ? AND party_size = ? AND floors > 0
+    FROM ${runs} WHERE day = ? AND party_size = ? AND floors > 0
   ) r JOIN players p ON p.id = r.player_id
   WHERE r.best_rank = 1
   ORDER BY r.floors DESC, r.rounds ASC, r.kills DESC, r.updated_at ASC, r.player_id ASC`;
@@ -70,13 +72,13 @@ async function playerOf(request, db){
 async function finalizeDay(db, day){
   if(!validDay(day) || day >= today()) return;
   const statements = [];
-  for(let partySize = 1; partySize <= 4; partySize++){
-    const top = (await db.prepare(`${rankSql} LIMIT 3`).bind(day, partySize).all()).results;
+  for(const {runs, awards} of Object.values(tables)) for(let partySize = 1; partySize <= 4; partySize++){
+    const top = (await db.prepare(`${rankSql(runs)} LIMIT 3`).bind(day, partySize).all()).results;
     top.forEach((row, index) => {
       const place = index + 1, amount = REWARDS[index];
-      statements.push(db.prepare('INSERT OR IGNORE INTO daily_awards (day, party_size, player_id, place, seals, credited) VALUES (?, ?, ?, ?, ?, 0)').bind(day, partySize, row.player_id, place, amount));
-      statements.push(db.prepare('UPDATE players SET seals = seals + (SELECT seals FROM daily_awards WHERE day = ? AND party_size = ? AND player_id = ?) WHERE id = ? AND EXISTS (SELECT 1 FROM daily_awards WHERE day = ? AND party_size = ? AND player_id = ? AND credited = 0)').bind(day, partySize, row.player_id, row.player_id, day, partySize, row.player_id));
-      statements.push(db.prepare('UPDATE daily_awards SET credited = 1 WHERE day = ? AND party_size = ? AND player_id = ? AND credited = 0').bind(day, partySize, row.player_id));
+      statements.push(db.prepare(`INSERT OR IGNORE INTO ${awards} (day, party_size, player_id, place, seals, credited) VALUES (?, ?, ?, ?, ?, 0)`).bind(day, partySize, row.player_id, place, amount));
+      statements.push(db.prepare(`UPDATE players SET seals = seals + (SELECT seals FROM ${awards} WHERE day = ? AND party_size = ? AND player_id = ?) WHERE id = ? AND EXISTS (SELECT 1 FROM ${awards} WHERE day = ? AND party_size = ? AND player_id = ? AND credited = 0)`).bind(day, partySize, row.player_id, row.player_id, day, partySize, row.player_id));
+      statements.push(db.prepare(`UPDATE ${awards} SET credited = 1 WHERE day = ? AND party_size = ? AND player_id = ? AND credited = 0`).bind(day, partySize, row.player_id));
     });
   }
   if(statements.length) await db.batch(statements);
@@ -89,10 +91,11 @@ async function route(request, env, origin){
   if(path === '/v1/leaderboard' && method === 'GET'){
     const day = url.searchParams.get('day') || today();
     const partySize = Number(url.searchParams.get('partySize') || 1);
-    if(!validDay(day) || day > today() || !Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Invalid day or party size.', 400, origin);
+    const mode = modeOf(url.searchParams.get('mode'));
+    if(!mode || !validDay(day) || day > today() || !Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Invalid day, mode, or party size.', 400, origin);
     if(day < today()) await finalizeDay(db, day);
-    const rows = (await db.prepare(`${rankSql} LIMIT 100`).bind(day, partySize).all()).results;
-    return json({day, partySize, final: day < today(), rewards: REWARDS, entries: rows.map((row, index) => ({rank:index + 1, name:row.name, floors:row.floors, rounds:row.rounds, kills:row.kills, playerId:row.player_id}))}, 200, origin);
+    const rows = (await db.prepare(`${rankSql(tables[mode].runs)} LIMIT 100`).bind(day, partySize).all()).results;
+    return json({day, mode, partySize, final: day < today(), rewards: REWARDS, entries: rows.map((row, index) => ({rank:index + 1, name:row.name, floors:row.floors, rounds:row.rounds, kills:row.kills, playerId:row.player_id}))}, 200, origin);
   }
 
   if(path === '/v1/player' && method === 'POST'){
@@ -115,34 +118,36 @@ async function route(request, env, origin){
 
   if(path === '/v1/me' && method === 'GET'){
     const partySize = Number(url.searchParams.get('partySize') || 1);
-    if(!Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Invalid party size.', 400, origin);
+    const mode = modeOf(url.searchParams.get('mode'));
+    if(!mode || !Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Invalid mode or party size.', 400, origin);
     const runId = url.searchParams.get('runId');
     if(runId && !/^[0-9a-f-]{36}$/.test(runId)) return error('Invalid run ID.', 400, origin);
     await finalizeDay(db, yesterday());
     const fresh = await db.prepare('SELECT id, name, seals FROM players WHERE id = ?').bind(player.id).first();
     const run = runId
-      ? await db.prepare('SELECT id, day, party_size, floors, status FROM daily_runs WHERE id = ? AND player_id = ? AND day = ? AND party_size = ?').bind(runId, player.id, today(), partySize).first()
-      : await db.prepare('SELECT id, day, party_size, floors, status FROM daily_runs WHERE player_id = ? AND day = ? AND party_size = ? ORDER BY started_at DESC, id DESC LIMIT 1').bind(player.id, today(), partySize).first();
+      ? await db.prepare(`SELECT id, day, party_size, floors, status FROM ${tables[mode].runs} WHERE id = ? AND player_id = ? AND day = ? AND party_size = ?`).bind(runId, player.id, today(), partySize).first()
+      : await db.prepare(`SELECT id, day, party_size, floors, status FROM ${tables[mode].runs} WHERE player_id = ? AND day = ? AND party_size = ? ORDER BY started_at DESC, id DESC LIMIT 1`).bind(player.id, today(), partySize).first();
     return json({player: fresh, run}, 200, origin);
   }
 
   if(path === '/v1/runs/start' && method === 'POST'){
-    const body = await bodyOf(request), partySize = body?.partySize;
-    if(!Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Choose 1 to 4 heroes.', 400, origin);
+    const body = await bodyOf(request), partySize = body?.partySize, mode = modeOf(body?.mode);
+    if(!mode || !Number.isInteger(partySize) || partySize < 1 || partySize > 4) return error('Choose a valid mode and 1 to 4 heroes.', 400, origin);
     const day = today(), now = Date.now(), id = crypto.randomUUID();
-    await db.prepare('INSERT INTO daily_runs (id, player_id, day, party_size, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, player.id, day, partySize, now, now).run();
-    return json({...dailyConfig(day), partySize, runId:id}, 200, origin);
+    await db.prepare(`INSERT INTO ${tables[mode].runs} (id, player_id, day, party_size, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(id, player.id, day, partySize, now, now).run();
+    return json({...dailyConfig(day), mode, partySize, runId:id}, 200, origin);
   }
 
   if((path === '/v1/runs/progress' || path === '/v1/runs/finish') && method === 'POST'){
     const body = await bodyOf(request);
-    const valid = body && typeof body.runId === 'string' && /^[0-9a-f-]{36}$/.test(body.runId)
+    const mode = modeOf(body?.mode);
+    const valid = body && mode && typeof body.runId === 'string' && /^[0-9a-f-]{36}$/.test(body.runId)
       && Number.isInteger(body.partySize) && body.partySize >= 1 && body.partySize <= 4
       && Number.isInteger(body.floors) && body.floors >= 0 && body.floors <= 999
       && Number.isInteger(body.rounds) && body.rounds >= 0 && body.rounds <= 1000000
       && Number.isInteger(body.kills) && body.kills >= 0 && body.kills <= 1000000;
     if(!valid) return error('Invalid run result.', 400, origin);
-    const run = await db.prepare('SELECT id, day, party_size, floors, rounds, kills, status FROM daily_runs WHERE id = ? AND player_id = ?').bind(body.runId, player.id).first();
+    const run = await db.prepare(`SELECT id, day, party_size, floors, rounds, kills, status FROM ${tables[mode].runs} WHERE id = ? AND player_id = ?`).bind(body.runId, player.id).first();
     if(!run) return error('Ranked run not found.', 404, origin);
     if(run.party_size !== body.partySize) return error('Wrong party-size bracket.', 409, origin);
     if(run.day !== today()) return error('This daily leaderboard has closed.', 409, origin);
@@ -152,7 +157,7 @@ async function route(request, env, origin){
     if(path === '/v1/runs/finish' && body.floors !== run.floors)
       return error('Sync the cleared floor before finishing.', 409, origin);
     const finished = path === '/v1/runs/finish', now = Date.now();
-    await db.prepare(`UPDATE daily_runs SET floors = ?, rounds = ?, kills = ?, updated_at = ?, status = ?, finished_at = ? WHERE id = ? AND player_id = ? AND status = 'active' AND floors = ?`)
+    await db.prepare(`UPDATE ${tables[mode].runs} SET floors = ?, rounds = ?, kills = ?, updated_at = ?, status = ?, finished_at = ? WHERE id = ? AND player_id = ? AND status = 'active' AND floors = ?`)
       .bind(body.floors, body.rounds, body.kills, now, finished ? 'finished' : 'active', finished ? now : null, run.id, player.id, run.floors).run();
     return json({accepted:true, final:finished, floors:body.floors}, 200, origin);
   }

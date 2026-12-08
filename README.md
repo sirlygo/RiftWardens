@@ -8,6 +8,8 @@
 
 Hollow Deep is the hot-seat fantasy dungeon crawler for 1–4 heroes, with daily endless leaderboards. Its editable source is `index.html`, `data.js`, and `game.js`.
 
+Dice of the Deep now has a separate solo Daily Endless Run. Its ring layout and rolls use the shared UTC seed, and each player can replay as often as they like. Bosses cleared rank first, then fewer rolls and more kills. The top three receive 100, 60, and 30 Rift Seals at the UTC day close. After the fifth boss, the daily run cycles through harder versions of the five stages. Dice daily scores and awards are separate from Hollow Deep's 1–4 hero brackets; both use the same Warden Key and Rift Seal balance.
+
 ## Build
 
 Run `node build-dist.js` to regenerate the standalone Pages files. It publishes Dice of the Deep at `dist/index.html` and Hollow Deep at `dist/hollow-deep/index.html`.
@@ -20,6 +22,6 @@ Daily runs use a shared UTC seed and continue past floor three. Choose 1–4 her
 
 After the day closes at 00:00 UTC, the top three players in each bracket earn 100, 60, and 30 Rift Seals. Seals are stored with a Warden Key; save that key to restore your balance on another device. A cosmetic shop is planned but is not available yet.
 
-The shared leaderboard runs on a Cloudflare Worker and D1 at `riftwardens-leaderboard.hilliardvictor.workers.dev`. The game stays on GitHub Pages. To update the backend, run `npx wrangler d1 migrations apply riftwardens-leaderboard --remote` from `leaderboard/` for any new migrations, then `npx wrangler deploy`. Run `node build-dist.js` at the repository root after game changes.
+The shared leaderboard runs on a Cloudflare Worker and D1 at `riftwardens-leaderboard.hilliardvictor.workers.dev`. The games stay on GitHub Pages. To update the backend, run `npx wrangler d1 migrations apply riftwardens-leaderboard --remote` from `leaderboard/` for any new migrations, then `npx wrangler deploy`. Run `node build-dist.js` at the repository root after game changes.
 
 The game currently calculates scores in the browser, so a modified client can submit a false score. Add server verified runs or a review process before Rift Seals can buy valuable cosmetics.

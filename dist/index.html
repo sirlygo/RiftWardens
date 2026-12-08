@@ -150,6 +150,11 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .endgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:14px 0}
 .endgrid div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
 .endgrid b{display:block;font-size:22px;color:var(--gold)}
+.daily-input{display:block;width:100%;max-width:360px;margin:8px 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font:inherit}
+.daily-row{display:grid;grid-template-columns:45px minmax(0,1fr) 74px 74px;gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
+.daily-row:first-child{color:var(--dim)}
+.daily-row span{overflow-wrap:anywhere}
+.daily-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 @media (max-width:520px){.chip{font-size:12px;padding:.2em .55em}}
 </style>
 </head>
@@ -165,10 +170,13 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
    ============================================================ */
 const HEADLESS = !!globalThis.__HEADLESS;
 const $ = s => document.querySelector(s);
-const rnd = n => Math.floor(Math.random() * n);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function hashSeed(s){ let h = 1779033703 ^ s.length; for(let i=0;i<s.length;i++){ h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return h >>> 0; }
+function random(){ if(!R?.daily) return Math.random(); R.rs = (Math.imul(R.rs, 1664525) + 1013904223) >>> 0; return R.rs / 4294967296; }
+const rnd = n => Math.floor(random() * n);
 const pick = a => a[rnd(a.length)];
 const shuffle = a => { for(let i = a.length - 1; i > 0; i--){ const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const UI = {screen:'title', modal:null, speed:1, auto:false, face:1, rolling:false, gold:false};
+const UI = {screen:'title', modal:null, speed:1, auto:false, face:1, rolling:false, gold:false, dailyIntent:false, playerName:'', board:null, boardDay:null, boardError:'', me:null, dailyStatus:'', dailySync:null, keyInput:''};
 let R = null, B = null, busy = false, BOT = null;
 const sleep = ms => (HEADLESS ? Promise.resolve() : new Promise(r => setTimeout(r, ms / UI.speed)));
 
@@ -258,20 +266,57 @@ const K_STAGE = globalThis.__K || 2.35;
 
 /* ---------------- meta save ---------------- */
 const META_KEY = 'rwdice.meta.v1', RUN_KEY = 'rwdice.run.v1';
+const DAILY_RUN_KEY = 'rwdice.daily.run.v1', DAILY_PENDING_KEY = 'rwdice.daily.pending.v1';
+const DAILY_API = 'https://riftwardens-leaderboard.hilliardvictor.workers.dev';
+const wardenKey = () => { try{return localStorage.getItem('rw_warden_key') || '';}catch(e){return '';} };
+async function dailyRequest(path, data, token = wardenKey()){
+  const response = await fetch(DAILY_API + path, {method:data ? 'POST' : 'GET', headers:{'Content-Type':'application/json', ...(token ? {'Authorization':'Bearer ' + token} : {})}, ...(data ? {body:JSON.stringify(data)} : {})});
+  const result = await response.json();
+  if(!response.ok) throw new Error(result.error || 'The daily leaderboard is unavailable.');
+  return result;
+}
+async function dailyAccount(name){
+  if(wardenKey()){
+    const result = await dailyRequest('/v1/me?mode=dice');
+    UI.me = result.player.name === name ? result.player : await dailyRequest('/v1/player/name', {name});
+    return null;
+  }
+  const player = await dailyRequest('/v1/player', {name}, '');
+  localStorage.setItem('rw_warden_key', player.token);
+  UI.me = player;
+  return player.token;
+}
+const dailySnapshot = r => ({mode:'dice',runId:r.dailyRunId,partySize:1,floors:r.floorsCleared || 0,rounds:r.turns,kills:r.kills});
+async function syncDaily(snapshot, final){
+  const me = await dailyRequest('/v1/me?mode=dice&partySize=1&runId=' + encodeURIComponent(snapshot.runId));
+  if(!me.run || me.run.day !== new Date().toISOString().slice(0,10)) throw new Error('This daily run has closed.');
+  for(let floor=me.run.floors+1;floor<=snapshot.floors;floor++) await dailyRequest('/v1/runs/progress', {...snapshot,floors:floor});
+  if(final) await dailyRequest('/v1/runs/finish', snapshot);
+}
+function queueDailySync(snapshot, final=false){
+  if(!snapshot.runId) return;
+  if(final){ UI.dailyStatus = 'Submitting daily score…'; try{localStorage.setItem(DAILY_PENDING_KEY, JSON.stringify(snapshot));}catch(e){} }
+  UI.dailySync = (UI.dailySync || Promise.resolve()).catch(() => {}).then(() => syncDaily(snapshot, final)).then(() => {
+    if(final){ UI.dailyStatus = 'Score submitted to the daily leaderboard.'; try{localStorage.removeItem(DAILY_PENDING_KEY);}catch(e){} render(); }
+  }).catch(error => { if(final){ UI.dailyStatus = `Score not submitted: ${error.message}`; render(); } });
+}
 function defMeta(){ return {embers:0, b:{forge:0, infirm:0, shrine:0, market:0, kennel:0, armory:0, vault:0}, cls:{warrior:1}, best:0, runs:0, wins:0, seen:0}; }
 function loadMeta(){ try{ const m = JSON.parse(localStorage.getItem(META_KEY)); if(m){ const d = defMeta(); Object.assign(d, m); d.b = Object.assign(defMeta().b, m.b || {}); return d; } }catch(e){} return defMeta(); }
 let M = loadMeta();
+UI.playerName = M.leaderboardName || 'Warden';
 function saveMeta(){ try{ localStorage.setItem(META_KEY, JSON.stringify(M)); }catch(e){} }
-function saveRun(){ try{ if(R && !R.over) localStorage.setItem(RUN_KEY, JSON.stringify(R)); else localStorage.removeItem(RUN_KEY); }catch(e){} }
-function loadRun(){ try{ return JSON.parse(localStorage.getItem(RUN_KEY)); }catch(e){ return null; } }
+function saveRun(){ try{ const key = R?.daily ? DAILY_RUN_KEY : RUN_KEY; if(R && !R.over) localStorage.setItem(key, JSON.stringify(R)); else localStorage.removeItem(key); }catch(e){} }
+function loadRun(daily=false){ try{ return JSON.parse(localStorage.getItem(daily ? DAILY_RUN_KEY : RUN_KEY)); }catch(e){ return null; } }
 const bcost = k => Math.round(BUILD[k].base * Math.pow(1.5, M.b[k]));
 
 /* ---------------- run ---------------- */
-function newRun(cls){
+function newRun(cls, dailyInfo=null){
   R = {cls, lvl:1, xp:0, gold:10 + M.b.market * 15, rerolls:1 + M.b.shrine, gdice:M.b.vault, potions:1 + M.b.armory,
-       gear:{w:null, a:null, c:null}, pet:M.b.kennel ? {id:pick(Object.keys(PETS)), lvl:1} : null, perks:{},
-       stage:1, lap:1, pos:0, kills:0, bosses:0, embersFound:0, swUsed:false, log:[], over:false, won:false, die:0, hp:1, turns:0};
+       gear:{w:null, a:null, c:null}, pet:null, perks:{}, daily:!!dailyInfo, dailyRunId:dailyInfo?.runId || null,
+       dailyDay:dailyInfo?.day || null, seed:dailyInfo?.seed || null, rs:dailyInfo ? hashSeed(dailyInfo.seed) : 0,
+       stage:1, cycle:0, floorsCleared:0, lap:1, pos:0, kills:0, bosses:0, embersFound:0, swUsed:false, log:[], over:false, won:false, die:0, hp:1, turns:0};
   R.board = genBoard();
+  R.pet = M.b.kennel ? {id:pick(Object.keys(PETS)), lvl:1} : null;
   R.hp = stats().hp;
   M.runs++; saveMeta();
   log(`${CLASSES[cls].name} enters the ${STAGES[0].name}.`, 'g');
@@ -298,7 +343,8 @@ function stats(){
   return {hp:Math.round(hp), atk:Math.round(atk), def, spd, crit:Math.min(75, crit)};
 }
 const xpNeed = l => 8 + 7 * (l - 1);
-const power = () => Math.pow(K_STAGE, R.stage - 1) * (1 + .2 * (R.lap - 1));
+function stagePower(){ const depth = (R.cycle || 0) * STAGES.length + R.stage - 1; return Math.pow(K_STAGE, Math.min(depth, STAGES.length - 1)) * Math.pow(1.35, Math.max(0, depth - STAGES.length + 1)); }
+const power = () => stagePower() * (1 + .2 * (R.lap - 1));
 const gateOpen = () => R.lap >= GATE_LAP;
 function healHero(n, quiet){
   const mx = stats().hp, before = R.hp;
@@ -423,7 +469,7 @@ function mkFoe(t){
   const S = STAGES[R.stage - 1];
   let f;
   if(t.type === 'boss'){
-    const pb = Math.pow(K_STAGE, R.stage - 1) * (1 + .08 * Math.max(0, R.lap - GATE_LAP));
+    const pb = stagePower() * (1 + .08 * Math.max(0, R.lap - GATE_LAP));
     f = {name:S.boss.name, icon:S.boss.icon, boss:true, max:Math.round(125 * pb), atk:Math.round(6.5 * pb), def:R.stage, spd:96, special:S.boss.special, xp:Math.round(32 * Math.sqrt(pb)), gold:Math.round(45 * Math.sqrt(pb))};
   } else {
     const p = power(), e = t.type === 'elite', [name, icon] = S.foes[t.foe];
@@ -441,8 +487,8 @@ async function winFight(f){
   log(`${f.name} falls. +${g} gold, +${xp} xp.`, 'g');
   if(f.boss){ R.bosses++; await offerGear(mkGear(null, Math.max(2, rollRarity(.3))), 'Boss Treasure'); }
   else if(f.elite) await offerGear(mkGear(null, rollRarity(.25)), 'Elite Spoils');
-  else if(Math.random() < .12) await offerGear(mkGear(null, rollRarity(0)), 'Loot');
-  if(!f.boss && Math.random() < .05 && !R.pet){ R.pet = {id:pick(Object.keys(PETS)), lvl:1}; note(`A ${PETS[R.pet.id].name} follows you out of the fight!`, 'p'); }
+  else if(random() < .12) await offerGear(mkGear(null, rollRarity(0)), 'Loot');
+  if(!f.boss && random() < .05 && !R.pet){ R.pet = {id:pick(Object.keys(PETS)), lvl:1}; note(`A ${PETS[R.pet.id].name} follows you out of the fight!`, 'p'); }
   await checkLevel();
 }
 async function checkLevel(){
@@ -454,10 +500,13 @@ async function checkLevel(){
   }
 }
 async function stageClear(){
-  if(R.stage >= STAGES.length){ R.over = true; R.won = true; return; }
-  const next = STAGES[R.stage];
-  await ask('Stage cleared!', `Beyond the gate, the path drops into the ${next.name}. You patch yourself up (+50% health) before going on.`, [{label:`Descend to Stage ${R.stage + 1}`, icon:'🕳️'}]);
-  R.stage++; R.lap = 1; R.pos = 0; R.swUsed = false; R.rerolls++;
+  R.floorsCleared = (R.floorsCleared || 0) + 1;
+  if(R.daily) queueDailySync(dailySnapshot(R));
+  if(R.stage >= STAGES.length && !R.daily){ R.over = true; R.won = true; return; }
+  const nextStage = R.stage >= STAGES.length ? 1 : R.stage + 1, next = STAGES[nextStage - 1];
+  await ask('Stage cleared!', `Beyond the gate, the path drops into the ${next.name}. You patch yourself up (+50% health) before going on.`, [{label:`Descend to Stage ${R.floorsCleared + 1}`, icon:'🕳️'}]);
+  if(nextStage === 1) R.cycle = (R.cycle || 0) + 1;
+  R.stage = nextStage; R.lap = 1; R.pos = 0; R.swUsed = false; R.rerolls++;
   R.board = genBoard();
   healHero(stats().hp * .5);
   log(`You enter the ${next.name}.`, 'g');
@@ -465,7 +514,7 @@ async function stageClear(){
 }
 
 /* ---------------- gear ---------------- */
-function rollRarity(bonus){ const r = Math.random() + bonus; return r > .97 ? 3 : r > .84 ? 2 : r > .55 ? 1 : 0; }
+function rollRarity(bonus){ const r = random() + bonus; return r > .97 ? 3 : r > .84 ? 2 : r > .55 ? 1 : 0; }
 function mkGear(slot, rar){
   slot = slot || pick(['w','a','c']);
   const L = R.stage + Math.floor((R.lap - 1) / 2), m = RARITY[rar].m, N2 = GEAR_NAMES[slot];
@@ -473,7 +522,7 @@ function mkGear(slot, rar){
   const it = {slot, rar, name:`${pick(N2.pre)} ${noun}`};
   if(slot === 'w') it.atk = Math.round((2 + 2.2 * L) * m);
   if(slot === 'a'){ it.hp = Math.round((6 + 7 * L) * m); it.def = Math.round(L * m * .45); }
-  if(slot === 'c'){ if(Math.random() < .5) it.crit = Math.round((3 + 1.6 * L) * m); else it.spd = Math.round((5 + 2.6 * L) * m); if(rar >= 2){ if(it.crit) it.spd = Math.round((2 + 1.5 * L) * m); else it.crit = Math.round((1 + L) * m); } }
+  if(slot === 'c'){ if(random() < .5) it.crit = Math.round((3 + 1.6 * L) * m); else it.spd = Math.round((5 + 2.6 * L) * m); if(rar >= 2){ if(it.crit) it.spd = Math.round((2 + 1.5 * L) * m); else it.crit = Math.round((1 + L) * m); } }
   return it;
 }
 const gscore = it => !it ? 0 : (it.atk || 0) * 3 + (it.hp || 0) * .5 + (it.def || 0) * 4 + (it.crit || 0) * 1.4 + (it.spd || 0) * .9;
@@ -555,7 +604,7 @@ const EVENTS = [
     {label:'Bleed on it', icon:'🩸', sub:'Lose 25% of your health, gain rare-or-better gear', ok:() => R.hp > stats().hp * .3, go:async () => { R.hp -= Math.round(stats().hp * .25); await offerGear(mkGear(null, Math.max(1, rollRarity(.2))), 'Altar Gift'); }},
     {label:'Walk on', icon:'👣', sub:'Nothing happens'}]},
   {t:'The Bone Gambler', b:'A skeleton rattles two dice in a cup. "Double or nothing, living one?"', o:[
-    {label:'Bet 25 gold', icon:'🎲', sub:'50%: win 60 gold', ok:() => R.gold >= 25, go:async () => { R.gold -= 25; if(Math.random() < .5) note(`You win! +${gainGold(60)} gold.`, 'g'); else note('Snake eyes. The skeleton cackles.', 'r'); }},
+    {label:'Bet 25 gold', icon:'🎲', sub:'50%: win 60 gold', ok:() => R.gold >= 25, go:async () => { R.gold -= 25; if(random() < .5) note(`You win! +${gainGold(60)} gold.`, 'g'); else note('Snake eyes. The skeleton cackles.', 'r'); }},
     {label:'Buy a Golden Die (28g)', icon:'🌟', sub:'Pick your exact roll later', ok:() => R.gold >= 28, go:async () => { R.gold -= 28; R.gdice++; note('You pocket a Golden Die.', 'g'); }},
     {label:'Walk on', icon:'👣', sub:'Nothing happens'}]},
   {t:'A Warm Egg', b:'Nestled in ash is an egg, still warm and gently ticking.', o:[
@@ -625,8 +674,8 @@ function heroAct(){
 function hitFoe(raw, ignore, src, k){
   const f = B.foe;
   if(f.hp <= 0) return;
-  let d = raw * (.9 + Math.random() * .2);
-  const crit = src !== 'pet' && src !== 'thorn' && Math.random() * 100 < B.st.crit;
+  let d = raw * (.9 + random() * .2);
+  const crit = src !== 'pet' && src !== 'thorn' && random() * 100 < B.st.crit;
   if(crit) d *= 1.8;
   if(R.perks.exec && f.hp < f.max * .3) d *= 1 + .6 * R.perks.exec;
   if(!ignore) d -= f.def;
@@ -662,8 +711,8 @@ function hurtHero(raw, kind){
   if(kind === 'poison') d = Math.max(1, Math.round(raw));
   else {
     if(B && B.block > 0){ B.block--; fx('hero', 'BLOCKED', 'info'); return 0; }
-    d = raw * (.9 + Math.random() * .2);
-    if(Math.random() < .05) d *= 1.6;
+    d = raw * (.9 + random() * .2);
+    if(random() < .05) d *= 1.6;
     d = Math.max(1, Math.round(d - st.def));
   }
   R.hp -= d;
@@ -688,7 +737,8 @@ function finishRun(){
   R.embersEarned = emb;
   M.embers += emb; M.best = Math.max(M.best, R.won ? 6 : R.stage); if(R.won) M.wins++;
   saveMeta();
-  try{ localStorage.removeItem(RUN_KEY); }catch(e){}
+  try{ localStorage.removeItem(R.daily ? DAILY_RUN_KEY : RUN_KEY); }catch(e){}
+  if(R.daily) queueDailySync(dailySnapshot(R), true);
   UI.auto = false; UI.screen = 'end'; render();
 }
 
@@ -726,19 +776,25 @@ function fx(side, text, cls, k){
 function render(){
   if(HEADLESS) return;
   const app = $('#app');
-  const f = {title:titleHTML, village:villageHTML, pick:pickHTML, run:runHTML, end:endHTML}[UI.screen];
+  const f = {title:titleHTML, village:villageHTML, pick:pickHTML, run:runHTML, end:endHTML, leaderboard:leaderboardHTML}[UI.screen];
   app.innerHTML = f();
   renderModal();
 }
 function titleHTML(){
   const saved = loadRun();
+  const dailySaved = loadRun(true);
+  const today = new Date().toISOString().slice(0,10);
   return `<div class="title">
     <div class="bigdie">🎲</div>
     <h1>Rift Wardens<br><small style="font-size:.5em;color:var(--text)">Dice of the Deep</small></h1>
     <div class="sub">Roll the die. Walk the ring. Fight whatever you land on. Clear five stages of the Hollow Deep, and bring Embers home to rebuild the village when you fall.</div>
     <div class="btns">
       ${saved ? `<button class="main" data-a="continue">▶ Continue run <small>(${CLASSES[saved.cls].name}, stage ${saved.stage})</small></button>` : ''}
+      ${dailySaved?.dailyDay === today ? `<button data-a="continueDaily">▶ Continue daily run <small>(${CLASSES[dailySaved.cls].name}, ${dailySaved.floorsCleared || 0} stages cleared)</small></button>` : ''}
       <button class="${saved ? '' : 'main'}" data-a="pick">⚔️ New run</button>
+      <button data-a="daily">📅 Daily Endless Run</button>
+      <button data-a="leaderboard">🏆 Daily Leaderboard</button>
+      ${localStorage.getItem(DAILY_PENDING_KEY) ? '<button data-a="retryDaily">↻ Retry daily score</button>' : ''}
       <button data-a="village">🏘️ Village <span class="ember">(${M.embers} 🔥)</span></button>
       <button data-a="howto">📖 How to play</button>
     </div>
@@ -746,14 +802,15 @@ function titleHTML(){
   </div>`;
 }
 function pickHTML(){
-  return `<div class="wrap"><div class="topbar"><h2>Choose your warden</h2><div><span class="chip">🔥 <b>${M.embers}</b> Embers</span> <button data-a="title">← Back</button></div></div>
-  ${loadRun() ? '<p class="warn" style="font-size:13px">Starting a new run will abandon your saved run.</p>' : ''}
+  return `<div class="wrap"><div class="topbar"><h2>${UI.dailyIntent ? 'Daily Endless Run' : 'Choose your warden'}</h2><div><span class="chip">🔥 <b>${M.embers}</b> Embers</span> <button data-a="title">← Back</button></div></div>
+  ${UI.dailyIntent ? `<p class="st">Everyone gets the same UTC daily seed. Clear as many stages as you can, then bank your score or play until you fall. Replay freely; your best attempt counts. The top three earn 100, 60, and 30 Rift Seals for future cosmetics.</p><label class="st" for="daily-name">Leaderboard name</label><input class="daily-input" id="daily-name" data-in="playerName" maxlength="20" value="${esc(UI.playerName)}" aria-label="Leaderboard name">` : ''}
+  ${loadRun(UI.dailyIntent) ? '<p class="warn" style="font-size:13px">Starting a new run will abandon your saved run in this mode.</p>' : ''}
   <div class="cards">${Object.entries(CLASSES).map(([k, c]) => {
     const own = M.cls[k];
     return `<div class="card ${own ? '' : 'locked'}"><div class="ic">${c.icon}</div><h3>${c.name}</h3>
       <div class="st">❤️ ${c.hp} · ⚔️ ${c.atk} · 🛡️ ${c.def} · 💨 ${c.spd} · 🎯 ${c.crit}%</div>
       <div><b>${c.skill}:</b> <span class="st">${c.sdesc}</span></div>
-      ${own ? `<button class="main" data-a="start:${k}">Begin</button>` : `<button data-a="unlock:${k}" ${M.embers < c.cost ? 'disabled' : ''}>🔒 Unlock for ${c.cost} 🔥</button>`}
+      ${own ? `<button class="main" data-a="start:${k}">${UI.dailyIntent ? 'Start daily' : 'Begin'}</button>` : `<button data-a="unlock:${k}" ${M.embers < c.cost ? 'disabled' : ''}>🔒 Unlock for ${c.cost} 🔥</button>`}
     </div>`; }).join('')}</div></div>`;
 }
 function villageHTML(){
@@ -770,10 +827,32 @@ function villageHTML(){
 function endHTML(){
   const won = R.won;
   return `<div class="wrap endscr"><div class="big">${won ? '🏆' : '🪦'}</div>
-    <h1 style="color:${won ? 'var(--gold)' : '#ff8a80'}">${won ? 'The Deep is sealed!' : 'Fallen in the Deep'}</h1>
+    <h1 style="color:${won ? 'var(--gold)' : '#ff8a80'}">${R.daily ? 'Daily run complete' : won ? 'The Deep is sealed!' : 'Fallen in the Deep'}</h1>
     <p style="color:var(--dim)">${won ? `Your ${CLASSES[R.cls].name} defeated The Hollow and closed the rift.` : `Your ${CLASSES[R.cls].name} was felled by ${R.cause} in the ${STAGES[R.stage-1].name}.`}</p>
-    <div class="endgrid"><div>Stage<b>${R.stage}/5</b></div><div>Level<b>${R.lvl}</b></div><div>Kills<b>${R.kills}</b></div><div>Bosses<b>${R.bosses}</b></div><div>Embers earned<b class="ember">+${R.embersEarned} 🔥</b></div></div>
-    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="main" data-a="village">🏘️ Spend Embers</button><button data-a="pick">⚔️ New run</button><button data-a="title">Title</button></div></div>`;
+    <div class="endgrid"><div>Stages cleared<b>${R.floorsCleared || 0}</b></div><div>Rolls<b>${R.turns}</b></div><div>Kills<b>${R.kills}</b></div><div>Bosses<b>${R.bosses}</b></div><div>Embers earned<b class="ember">+${R.embersEarned} 🔥</b></div></div>
+    ${R.daily ? `<p class="st">${esc(UI.dailyStatus || 'Submitting daily score…')}</p>${UI.dailyStatus.startsWith('Score not submitted') ? '<button data-a="retryDaily">Retry submission</button>' : ''}` : ''}
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="main" data-a="village">🏘️ Spend Embers</button><button data-a="${R.daily ? 'daily' : 'pick'}">${R.daily ? '📅 Play daily again' : '⚔️ New run'}</button>${R.daily ? '<button data-a="leaderboard">🏆 Leaderboard</button>' : ''}<button data-a="title">Title</button></div></div>`;
+}
+async function loadLeaderboard(day){
+  UI.boardDay = day; UI.board = null; UI.boardError = ''; render();
+  try{
+    const board = await dailyRequest('/v1/leaderboard?mode=dice&partySize=1&day=' + encodeURIComponent(day));
+    if(UI.boardDay === day) UI.board = board;
+  }catch(error){ if(UI.boardDay === day) UI.boardError = error.message; }
+  if(wardenKey()) try{ UI.me = (await dailyRequest('/v1/me?mode=dice')).player; }catch(error){ UI.boardError = error.message; }
+  if(UI.screen === 'leaderboard' && UI.boardDay === day) render();
+}
+function leaderboardHTML(){
+  const today = new Date().toISOString().slice(0,10), yesterday = new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const rows = UI.board?.entries || [];
+  return `<div class="wrap"><div class="topbar"><h2>🏆 Daily Leaderboard</h2><button data-a="title">← Back</button></div>
+    <p class="st">Dice of the Deep · solo bracket. The daily run is endless and uses one shared seed. Play as many times as you like; your best score counts. Stages cleared rank first, then fewer rolls, then more kills. Places 1–3 earn 100, 60, and 30 Rift Seals when the UTC day ends.</p>
+    <div class="daily-actions"><button data-a="boardToday" class="${UI.boardDay === today ? 'main' : ''}">Today</button><button data-a="boardYesterday" class="${UI.boardDay === yesterday ? 'main' : ''}">Yesterday</button><button data-a="refreshBoard">Refresh</button></div>
+    <p class="st">${esc(UI.boardDay || today)} UTC · ${UI.board?.final ? 'Final standings' : 'Live standings'}</p>
+    ${UI.boardError ? `<p class="warn">${esc(UI.boardError)}</p>` : !UI.board ? '<p class="st">Loading standings…</p>' : rows.length ? `<div class="card"><div class="daily-row"><span>Place</span><span>Warden</span><span>Stages</span><span>Rolls</span></div>${rows.map(row => `<div class="daily-row"><b>${row.rank}</b><span>${esc(row.name)}</span><b>${row.floors}</b><span>${row.rounds}</span></div>`).join('')}</div>` : '<p class="st">No scores yet today. Be the first to descend.</p>'}
+    <div class="card" style="margin-top:16px"><h3>Rift Seals</h3>${UI.me ? `<p>${esc(UI.me.name)} · <b>${UI.me.seals}</b> Rift Seals</p><button data-a="showKey">Show recovery key</button>` : '<p class="st">Start a daily run to create your Warden key. Save it to recover your Seals on another device.</p>'}
+    <label for="restore-key" class="st">Restore a Warden key</label><input class="daily-input" id="restore-key" data-in="keyInput" value="${esc(UI.keyInput)}" aria-label="Restore a Warden key"><button data-a="restoreKey">Restore</button></div>
+    <div class="daily-actions"><button class="main" data-a="daily">📅 Play daily</button></div></div>`;
 }
 function dieHTML(v, extra){
   if(!v) return `<div class="die blank ${extra || ''}">${Array.from({length:9}, () => '<i></i>').join('')}</div>`;
@@ -823,7 +902,7 @@ function centerHTML(){
   else ctrl = `<div class="dbtns"><button class="main" data-a="go">Go ▸ <small style="font-size:.7em">${preview}</small></button>
       <div class="row"><button data-a="reroll" ${R.rerolls ? '' : 'disabled'}>🎲 Reroll (${R.rerolls})</button><button data-a="golden" ${R.gdice ? '' : 'disabled'}>🌟 (${R.gdice})</button></div>
       <button data-a="auto" class="${UI.auto ? 'on-auto' : ''}">${UI.auto ? '⏸ Stop auto' : '▶ Auto'}</button></div>`;
-  return `<div class="stage">${S.name}<small>Stage ${R.stage}/5 · Lap ${R.lap} · ${gateOpen() ? '<span class="warn">Boss Gate open</span>' : `gate opens on lap ${GATE_LAP}`}</small></div>
+  return `<div class="stage">${S.name}<small>${R.daily ? 'Daily · ' : ''}Stage ${(R.floorsCleared || 0) + 1}${R.daily ? ' · ' + (R.floorsCleared || 0) + ' cleared' : '/5'} · Lap ${R.lap} · ${gateOpen() ? '<span class="warn">Boss Gate open</span>' : `gate opens on lap ${GATE_LAP}`}</small></div>
     <div class="herobox"><div class="av">${c.icon}</div><div class="inf">
       <div style="display:flex;justify-content:space-between"><b>${c.name} · Lv ${R.lvl}</b><span style="color:var(--dim)">${R.xp}/${xpNeed(R.lvl)} xp</span></div>
       <div class="bar"><i style="width:${hpPct}%"></i><span>${R.hp} / ${st.hp}</span></div>
@@ -864,11 +943,35 @@ function updateBattle(){
 /* ---------------- input ---------------- */
 const ACT = {
   title(){ UI.screen = 'title'; render(); },
-  pick(){ UI.screen = 'pick'; render(); },
+  pick(){ UI.dailyIntent = false; UI.screen = 'pick'; render(); },
+  daily(){ UI.dailyIntent = true; UI.screen = 'pick'; render(); },
+  leaderboard(){ UI.screen = 'leaderboard'; loadLeaderboard(new Date().toISOString().slice(0,10)); },
+  boardToday(){ loadLeaderboard(new Date().toISOString().slice(0,10)); },
+  boardYesterday(){ loadLeaderboard(new Date(Date.now()-86400000).toISOString().slice(0,10)); },
+  refreshBoard(){ loadLeaderboard(UI.boardDay || new Date().toISOString().slice(0,10)); },
+  showKey(){ info('Your Warden key', `<p>Save this key to restore your Rift Seals on another device.</p><code style="overflow-wrap:anywhere">${esc(wardenKey())}</code>`); },
+  async restoreKey(){ const key = UI.keyInput.trim(); if(!key) return; try{ const me = await dailyRequest('/v1/me?mode=dice', null, key); localStorage.setItem('rw_warden_key', key); UI.me = me.player; UI.boardError = ''; UI.keyInput = ''; render(); }catch(error){ UI.boardError = error.message; render(); } },
+  retryDaily(){ try{ const snapshot = JSON.parse(localStorage.getItem(DAILY_PENDING_KEY) || 'null'); if(snapshot) queueDailySync(snapshot, true); }catch(e){} },
   village(){ UI.screen = 'village'; render(); },
   howto(){ howTo(); },
   continue(){ R = loadRun(); if(!R) return; B = null; busy = false; R.die = 0; UI.screen = 'run'; render(); },
-  start(k){ newRun(k); B = null; busy = false; UI.screen = 'run'; saveRun(); render(); if(!M.seen){ M.seen = 1; saveMeta(); howTo(); } },
+  continueDaily(){ R = loadRun(true); if(!R || R.dailyDay !== new Date().toISOString().slice(0,10)) return; B = null; busy = false; R.die = 0; UI.screen = 'run'; render(); },
+  async start(k){
+    if(!UI.dailyIntent){ newRun(k); B = null; busy = false; UI.screen = 'run'; saveRun(); render(); if(!M.seen){ M.seen = 1; saveMeta(); howTo(); } return; }
+    const name = UI.playerName.trim().replace(/\s+/g, ' ');
+    if(name.length < 2 || name.length > 20 || /[<>\x00-\x1f\x7f]/.test(name)){ toast('Choose a leaderboard name of 2–20 characters.'); return; }
+    busy = true;
+    try{
+      const key = await dailyAccount(name);
+      const start = await dailyRequest('/v1/runs/start', {mode:'dice',partySize:1});
+      if(start.day !== new Date().toISOString().slice(0,10) || start.mode !== 'dice') throw new Error('The daily run reset. Try again.');
+      M.leaderboardName = name; saveMeta();
+      if(key) await ask('Save your Warden key', `<p>Save this key to recover your Rift Seals on another device.</p><code style="overflow-wrap:anywhere">${esc(key)}</code>`, [{label:'I saved it — start run',icon:'🔑'}]);
+      newRun(k, start); B = null; UI.screen = 'run'; UI.dailyStatus = ''; saveRun(); render();
+      if(!M.seen){ M.seen = 1; saveMeta(); howTo(); }
+    }catch(error){ toast(error.message); }
+    finally{ busy = false; }
+  },
   unlock(k){ const c = CLASSES[k]; if(M.embers < c.cost) return; M.embers -= c.cost; M.cls[k] = 1; saveMeta(); render(); },
   build(k){ const c = bcost(k); if(M.embers < c || M.b[k] >= BUILD[k].max) return; M.embers -= c; M.b[k]++; saveMeta(); render(); },
   roll(){ doRoll(); }, go(){ doGo(); }, reroll(){ doReroll(); }, golden(){ doGolden(); },
@@ -878,10 +981,10 @@ const ACT = {
   opt(i){ const m = UI.modal; if(!m || m.opts[+i].dis) return; UI.modal = null; renderModal(); m.res(+i); },
   tile(i){ if(busy || UI.modal) return; const t = R.board[+i]; toast(`${tileName(t)}: ${TILES[t.type].tip}`); },
   perks(){ if(busy) return; const ks = Object.keys(R.perks); info('Blessings', ks.length ? ks.map(k => `${PERKS[k].icon} <b>${PERKS[k].name}</b>${R.perks[k] > 1 ? ' ×' + R.perks[k] : ''} — ${PERKS[k].desc}`).join('<br>') : 'None yet. Level up or visit a shrine ✨.'); },
-  async menu(){ if(busy) return; UI.auto = false; const i = await ask('Paused', 'Your run is saved after every move.', [{label:'Resume', icon:'▶'}, {label:'How to play', icon:'📖'}, {label:'Save and quit to title', icon:'🏠'}, {label:'Abandon run', icon:'🏳️', sub:'Ends the run now; you still keep the Embers you earned'}]);
+  async menu(){ if(busy) return; UI.auto = false; const i = await ask('Paused', 'Your run is saved after every move.', [{label:'Resume', icon:'▶'}, {label:'How to play', icon:'📖'}, {label:'Save and quit to title', icon:'🏠'}, {label:R.daily ? 'Bank daily score' : 'Abandon run', icon:'🏳️', sub:R.daily ? 'End this attempt and submit your stages cleared' : 'Ends the run now; you still keep the Embers you earned'}]);
     if(i === 1) howTo();
     if(i === 2){ saveRun(); UI.screen = 'title'; render(); }
-    if(i === 3){ R.over = true; R.cause = 'giving up'; finishRun(); } }
+    if(i === 3){ R.over = true; R.cause = R.daily ? 'banking the daily score' : 'giving up'; finishRun(); } }
 };
 async function info(title, body){ await ask(title, body, [{label:'OK', icon:'✔'}]); }
 function howTo(){
@@ -896,6 +999,7 @@ function howTo(){
     <li>Keys: <b>Space</b> rolls / goes, <b>R</b> rerolls, <b>P</b> drinks a potion, <b>A</b> toggles auto.</li></ul></div>`);
 }
 if(!HEADLESS){
+  document.addEventListener('input', e => { if(e.target?.dataset?.in === 'playerName') UI.playerName = e.target.value; if(e.target?.dataset?.in === 'keyInput') UI.keyInput = e.target.value; });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if(!b || b.disabled) return;
     const [a, arg] = b.dataset.a.split(':');
