@@ -1,16 +1,16 @@
-# Rift Wardens: Hollow Deep
+# Rift Wardens
 
-A one-screen, hot-seat fantasy dungeon crawler for 1–4 heroes. Descend through three floors, keep the torch burning, and face a final boss chosen by how you played.
+**Dice of the Deep** is the main game: roll around a board, fight monsters, defeat bosses, and use your Embers to rebuild the village. The original single-file source is [`dice/index.html`](dice/index.html).
 
 **Play online:** https://sirlygo.github.io/RiftWardens/
 
-## Play
+**Hollow Deep:** https://sirlygo.github.io/RiftWardens/hollow-deep/
 
-Open [`dist/index.html`](dist/index.html) in a browser. The distribution page contains the game code and artwork in one file.
+Hollow Deep is the hot-seat fantasy dungeon crawler for 1–4 heroes, with daily endless leaderboards. Its editable source is `index.html`, `data.js`, and `game.js`.
 
-## Develop
+## Build
 
-Open `index.html` from this folder to use the editable `data.js`, `game.js`, and `assets/` files. Run `node build-dist.js` after changes to regenerate the standalone page.
+Run `node build-dist.js` to regenerate the standalone Pages files. It publishes Dice of the Deep at `dist/index.html` and Hollow Deep at `dist/hollow-deep/index.html`.
 
 The painted title scene, floor texture, Warden portraits, bestiary, and raid boss atlas were generated for this project with OpenAI image generation.
 
