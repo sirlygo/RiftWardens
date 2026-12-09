@@ -92,6 +92,15 @@ test('Fast Forward has a persistent Normal Speed control', () => {
   assert.equal(run('speedStopVisible()'), false);
 });
 
+test('battle uses the selected class sprite for every class', () => {
+  const run = game();
+  for(const cls of ['warrior','rogue','mage','ranger','cleric']){
+    assert.equal(fs.existsSync(path.join(__dirname,'..','assets','battle',`${cls}.webp`)), true);
+    run(`newRun('${cls}'); B={foe:{name:'Foe',icon:'👹',hp:10,max:10,shield:0},st:stats(),anim:'',poison:0,block:0,enraged:false,tide:false}`);
+    assert.match(run('fightersHTML()'), new RegExp(`class="big hero-sprite sprite-${cls}"`));
+  }
+});
+
 test('Auto resolves choices and equips stronger gear', async () => {
   const run = game();
   run("newRun('warrior'); UI.screen='run'; UI.auto=true");

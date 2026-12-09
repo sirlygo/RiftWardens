@@ -6,6 +6,7 @@
 <title>Rift Wardens: Dice of the Deep</title>
 <style>
 :root{--bg:#0d0a13;--panel:#1a1524;--panel2:#241d33;--line:#3a3050;--text:#ece4d2;--dim:#9d93ad;--gold:#e9b955;--red:#e0524d;--green:#5cc46a;--blue:#4fa3ff;--purple:#b46cff;--orange:#ffb347;--tint:#c2703a;--portrait-image:url('../assets/warden-portraits.webp')}
+:root{--sprite-warrior:url('../assets/battle/warrior.webp');--sprite-rogue:url('../assets/battle/rogue.webp');--sprite-mage:url('../assets/battle/mage.webp');--sprite-ranger:url('../assets/battle/ranger.webp');--sprite-cleric:url('../assets/battle/cleric.webp')}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 0%,#2a1e3a 0%,var(--bg) 65%) fixed;color:var(--text);font:15px/1.35 system-ui,"Segoe UI",sans-serif;overflow-x:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:.45em .8em;transition:transform .08s,background .15s}
@@ -111,6 +112,8 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .fighters{flex:1;display:flex;align-items:center;justify-content:space-around;gap:2cqw}
 .ft{width:40%;display:flex;flex-direction:column;align-items:center;gap:1cqw;text-align:center}
 .ft .big{font-size:12cqw;line-height:1;filter:drop-shadow(0 1cqw 1.4cqw #000c);transition:transform .15s}
+.ft .hero-sprite{width:100%;height:min(30cqw,170px);background-position:center bottom;background-size:contain;background-repeat:no-repeat}
+.sprite-warrior{background-image:var(--sprite-warrior)}.sprite-rogue{background-image:var(--sprite-rogue)}.sprite-mage{background-image:var(--sprite-mage)}.sprite-ranger{background-image:var(--sprite-ranger)}.sprite-cleric{background-image:var(--sprite-cleric)}
 .ft .nm{font-weight:700;font-size:2.4cqw}
 .ft .bar{width:100%}
 .ft .sts{font-size:2cqw;color:var(--dim);min-height:2.6cqw}
@@ -988,7 +991,7 @@ function fightersHTML(){
   if(B.poison) hs.push(`☠ poison ${B.poison}`); if(B.block) hs.push('🧱 block'); if(R.perks.wind && !R.swUsed) hs.push('🌬️');
   if(f.shield) fs.push(`🛡 ${f.shield}`); if(B.enraged) fs.push('😡 enraged'); if(B.tide) fs.push('🌊 charging!');
   if(f.special && !f.boss) fs.push({drain:'🩸 drains', poison:'☠ poisons', armor:'🦴 shields'}[f.special]);
-  return `<div class="ft ${B.anim === 'h' ? 'lunge-r' : B.anim === 'f' ? 'hit' : ''}"><div class="big">${c.icon}</div>${R.pet ? `<div class="petb">${PETS[R.pet.id].icon}</div>` : ''}<div class="nm">${esc(R.name || 'Warden')} · Lv ${R.lvl}</div>
+  return `<div class="ft ${B.anim === 'h' ? 'lunge-r' : B.anim === 'f' ? 'hit' : ''}"><div class="big hero-sprite sprite-${R.cls}" role="img" aria-label="${c.name} battle sprite"></div>${R.pet ? `<div class="petb">${PETS[R.pet.id].icon}</div>` : ''}<div class="nm">${esc(R.name || 'Warden')} · Lv ${R.lvl}</div>
       <div class="bar"><i style="width:${Math.max(0, R.hp / st.hp * 100)}%"></i><span>${Math.max(0, R.hp)} / ${st.hp}</span></div><div class="sts">${hs.join(' · ')}</div></div>
     <div class="vs">VS</div>
     <div class="ft ${B.anim === 'f' ? 'lunge-l' : B.anim === 'h' ? 'hit' : ''}"><div class="big">${f.icon}</div><div class="nm">${f.name}</div>
