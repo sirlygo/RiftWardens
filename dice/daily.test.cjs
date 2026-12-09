@@ -80,7 +80,12 @@ test('Fast Forward has a persistent Normal Speed control', () => {
 test('Auto resolves choices and equips stronger gear', async () => {
   const run = game();
   run("newRun('warrior'); UI.screen='run'; UI.auto=true");
-  assert.equal(await run("ask('Boss Gate','', [{label:'Fight'}])"), 0);
+  const bossChoice = run("ask('Boss Gate','', [{label:'Fight'}])");
+  assert.equal(run('UI.modal.title'), 'Boss Gate');
+  await Promise.resolve();
+  assert.equal(run('UI.modal.autoPick'), 0);
+  assert.equal(await bossChoice, 0);
+  assert.equal(run('UI.modal'), null);
   assert.equal(await run("ask('Chest','', [{label:'Equip',rec:true},{label:'Sell'}])"), 0);
   assert.equal(await run("ask('Chest','', [{label:'Equip'},{label:'Sell',rec:true}])"), 1);
   assert.equal(await run("ask('Event','', [{label:'Unavailable',dis:true},{label:'Available'}])"), 1);

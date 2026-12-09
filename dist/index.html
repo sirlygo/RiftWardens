@@ -92,8 +92,8 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .dbtns button{font-size:2.5cqw;padding:1.1cqw 1.6cqw;border-radius:1.6cqw}
 .dbtns button.main{font-size:3.1cqw}
 .dbtns .row{display:flex;gap:1.2cqw}.dbtns .row button{flex:1}
-.auto-stop{position:fixed;right:16px;bottom:max(20px,env(safe-area-inset-bottom));z-index:30;background:#842f35;border:2px solid #ff9a9a;color:#fff;font-weight:bold;box-shadow:0 6px 22px #000b}
-.speed-stop{position:fixed;right:16px;bottom:max(20px,env(safe-area-inset-bottom));z-index:30;background:#284c70;border:2px solid #8bc8ff;color:#fff;font-weight:bold;box-shadow:0 6px 22px #000b}
+.auto-stop{position:fixed;right:16px;bottom:max(20px,env(safe-area-inset-bottom));z-index:70;background:#842f35;border:2px solid #ff9a9a;color:#fff;font-weight:bold;box-shadow:0 6px 22px #000b}
+.speed-stop{position:fixed;right:16px;bottom:max(20px,env(safe-area-inset-bottom));z-index:70;background:#284c70;border:2px solid #8bc8ff;color:#fff;font-weight:bold;box-shadow:0 6px 22px #000b}
 .speed-stop.stacked{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 52px)}
 .log{background:#0c0911;border:1px solid #2a2238;border-radius:1.6cqw;padding:1cqw 1.6cqw;font-size:2cqw;height:12.5cqw;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;color:var(--dim)}
 .log div:last-child{color:var(--text)}
@@ -133,6 +133,8 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .mbox .opts button .oi{font-size:22px;flex:none;width:28px;text-align:center}
 .mbox .opts button small{display:block;color:var(--dim);font-size:12.5px}
 .mbox .opts button.rec{border-color:#8a6a2a}
+.mbox .opts button.auto-picked{border-color:var(--gold);background:#49351d;box-shadow:0 0 0 2px #ffce6a88}
+.auto-choice{font-size:12px;color:var(--gold);text-align:center;margin:0 0 10px}
 .mbox .opts.six{display:grid;grid-template-columns:repeat(3,1fr)}
 .mbox .opts.six button{flex-direction:column;text-align:center;gap:2px}
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:left;margin-top:8px}
@@ -751,26 +753,37 @@ function finishRun(){
 }
 
 /* ---------------- modal / toast ---------------- */
-async function ask(title, body, opts, layout){
+function autoChoice(title, opts){
+  const available = opts.map((o, i) => o.dis ? -1 : i).filter(i => i >= 0);
+  if(title === 'The Peddler') return available[rnd(available.length)];
+  const recommended = available.find(i => opts[i].rec);
+  return recommended === undefined ? available[rnd(available.length)] : recommended;
+}
+function choicePause(ms){ return HEADLESS ? Promise.resolve() : new Promise(res => setTimeout(res, ms)); }
+function ask(title, body, opts, layout){
   if(BOT) return Promise.resolve(BOT(title, opts, body));
+  const modal = {title, body, opts, layout, res:null, autoPick:null};
+  const result = new Promise(res => { modal.res = res; });
+  UI.modal = modal; renderModal();
   if(UI.auto && UI.screen === 'run'){
-    await sleep(300);
-    if(UI.auto){
-      const available = opts.map((o, i) => o.dis ? -1 : i).filter(i => i >= 0);
-      if(title === 'The Peddler') return available[rnd(available.length)];
-      const recommended = available.find(i => opts[i].rec);
-      return recommended === undefined ? available[rnd(available.length)] : recommended;
-    }
+    void (async () => {
+      await choicePause(1100);
+      if(!UI.auto || UI.modal !== modal) return;
+      modal.autoPick = autoChoice(title, opts);
+      renderModal();
+      await choicePause(450);
+      if(UI.auto && UI.modal === modal) ACT.opt(String(modal.autoPick));
+    })();
   }
-  return new Promise(res => { UI.modal = {title, body, opts, res, layout}; renderModal(); });
+  return result;
 }
 function renderModal(){
   if(HEADLESS) return;
   const el = $('#modal'), m = UI.modal;
   if(!m){ el.className = ''; el.innerHTML = ''; return; }
   el.className = 'show';
-  el.innerHTML = `<div class="mbox"><h2>${m.title}</h2><div class="body">${m.body || ''}</div><div class="opts ${m.layout || ''}">${
-    m.opts.map((o, i) => `<button data-a="opt:${i}" ${o.dis ? 'disabled' : ''} class="${o.rec ? 'rec' : ''}"><span class="oi">${o.icon || ''}</span><span><b>${o.label}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
+  el.innerHTML = `<div class="mbox"><h2>${m.title}</h2><div class="body">${m.body || ''}</div>${UI.auto && UI.screen === 'run' ? '<p class="auto-choice">Auto is choosing… Tap Stop Auto to choose yourself.</p>' : ''}<div class="opts ${m.layout || ''}">${
+    m.opts.map((o, i) => `<button data-a="opt:${i}" ${o.dis ? 'disabled' : ''} class="${o.rec ? 'rec ' : ''}${m.autoPick === i ? 'auto-picked' : ''}"><span class="oi">${o.icon || ''}</span><span><b>${o.label}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span></button>`).join('')}</div></div>`;
 }
 function toast(t){
   if(HEADLESS) return;
