@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rift Wardens: Dice of the Deep</title>
 <style>
-:root{--bg:#0d0a13;--panel:#1a1524;--panel2:#241d33;--line:#3a3050;--text:#ece4d2;--dim:#9d93ad;--gold:#e9b955;--red:#e0524d;--green:#5cc46a;--blue:#4fa3ff;--purple:#b46cff;--orange:#ffb347;--tint:#c2703a}
+:root{--bg:#0d0a13;--panel:#1a1524;--panel2:#241d33;--line:#3a3050;--text:#ece4d2;--dim:#9d93ad;--gold:#e9b955;--red:#e0524d;--green:#5cc46a;--blue:#4fa3ff;--purple:#b46cff;--orange:#ffb347;--tint:#c2703a;--portrait-image:url('../assets/warden-portraits.webp')}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 0%,#2a1e3a 0%,var(--bg) 65%) fixed;color:var(--text);font:15px/1.35 system-ui,"Segoe UI",sans-serif;overflow-x:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:.45em .8em;transition:transform .08s,background .15s}
@@ -31,6 +31,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
 .card .ic{font-size:38px}
+.pick-art{width:min(100%,240px);aspect-ratio:3/4;align-self:center;border:2px solid var(--portrait-accent);border-radius:12px;background:#21172b var(--portrait-image) var(--portrait-x) 0 / 500% auto no-repeat;box-shadow:0 8px 22px #0008,inset 0 -16px 24px #0008}
 .card .st{color:var(--dim);font-size:13px}
 .card.locked{opacity:.8}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -64,7 +65,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .tile.done::after{content:"✓";position:absolute;bottom:3%;right:8%;font-size:2.2cqw;color:var(--green)}
 .tile.prev{box-shadow:0 0 0 .5cqw var(--gold),0 0 2.6cqw var(--gold);z-index:2}
 .tile.path{box-shadow:inset 0 0 0 .3cqw #e9b95566}
-.hero{position:absolute;inset:auto auto 5% 5%;width:76%;height:76%;box-sizing:border-box;border-radius:50%;border:max(2px,.4cqw) solid var(--token-accent);outline:max(1px,.18cqw) solid #ffe6a4;background:#21172b url('../assets/warden-portraits.webp') var(--token-x) 0 / 500% auto no-repeat;box-shadow:0 .5cqw 1.1cqw #000c,0 0 1.8cqw var(--token-accent),inset 0 0 .6cqw #0008;animation:hop .5s ease-out;z-index:3}
+.hero{position:absolute;inset:auto auto 5% 5%;width:76%;height:76%;box-sizing:border-box;border-radius:50%;border:max(2px,.4cqw) solid var(--token-accent);outline:max(1px,.18cqw) solid #ffe6a4;background:#21172b var(--portrait-image) var(--token-x) 0 / 500% auto no-repeat;box-shadow:0 .5cqw 1.1cqw #000c,0 0 1.8cqw var(--token-accent),inset 0 0 .6cqw #0008;animation:hop .5s ease-out;z-index:3}
 @keyframes hop{0%{transform:translateY(-60%) scale(.9)}60%{transform:translateY(5%) scale(1.05)}100%{transform:none}}
 .center{grid-area:2/2/7/7;background:linear-gradient(180deg,#1d1729ee,#130f1cee);border:1px solid var(--line);border-radius:3cqw;padding:2.2cqw;display:flex;flex-direction:column;gap:1.6cqw;font-size:2.35cqw;overflow:hidden;position:relative;box-shadow:inset 0 0 6cqw #0008}
 .center .stage{text-align:center;font-family:Georgia,serif;font-size:2.8cqw;color:var(--tint)}
@@ -848,7 +849,7 @@ function pickHTML(){
   ${loadRun(UI.dailyIntent) ? '<p class="warn" style="font-size:13px">Starting a new run will abandon your saved run in this mode.</p>' : ''}
   <div class="cards">${Object.entries(CLASSES).map(([k, c]) => {
     const own = M.cls[k];
-    return `<div class="card ${own ? '' : 'locked'}"><div class="ic">${c.icon}</div><h3>${c.name}</h3>
+    return `<div class="card ${own ? '' : 'locked'}"><div class="pick-art" role="img" aria-label="${c.name} portrait" style="--portrait-x:${TOKENS[k][0]};--portrait-accent:${TOKENS[k][1]}"></div><h3>${c.name}</h3>
       <div class="st">❤️ ${c.hp} · ⚔️ ${c.atk} · 🛡️ ${c.def} · 💨 ${c.spd} · 🎯 ${c.crit}%</div>
       <div><b>${c.skill}:</b> <span class="st">${c.sdesc}</span></div>
       ${own ? `<button class="main" data-a="start:${k}">${UI.dailyIntent ? 'Start daily' : 'Begin'}</button>` : `<button data-a="unlock:${k}" ${M.embers < c.cost ? 'disabled' : ''}>🔒 Unlock for ${c.cost} 🔥</button>`}
