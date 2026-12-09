@@ -101,6 +101,25 @@ test('battle uses the selected class sprite for every class', () => {
   }
 });
 
+test('every stage enemy and boss has a battle sprite asset', () => {
+  const run = game();
+  run("newRun('warrior')");
+  for(let stage=1; stage<=5; stage++){
+    run(`R.stage=${stage}; R.lap=3`);
+    for(let foe=0; foe<3; foe++){
+      const slug = run(`mkFoe({type:'foe',foe:${foe}}).sprite`);
+      assert.equal(fs.existsSync(path.join(__dirname,'..','assets','enemies',`${slug}.webp`)), true);
+      run(`B={foe:mkFoe({type:'foe',foe:${foe}}),st:stats(),anim:'',poison:0,block:0,enraged:false,tide:false}`);
+      assert.match(run('fightersHTML()'), new RegExp(`background-image:var\\(--enemy-${slug}\\)`));
+      assert.match(run(`tileHTML({type:'foe',foe:${foe}},1,-1,[])`), /class="ti enemy-art"/);
+    }
+    const boss = run("mkFoe({type:'boss'}).sprite");
+    assert.equal(fs.existsSync(path.join(__dirname,'..','assets','enemies',`${boss}.webp`)), true);
+    run("B={foe:mkFoe({type:'boss'}),st:stats(),anim:'',poison:0,block:0,enraged:false,tide:false}");
+    assert.match(run('fightersHTML()'), /class="big enemy-sprite  boss"/);
+  }
+});
+
 test('Auto resolves choices and equips stronger gear', async () => {
   const run = game();
   run("newRun('warrior'); UI.screen='run'; UI.auto=true");
