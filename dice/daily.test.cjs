@@ -49,3 +49,14 @@ test('starting a daily run renders an enabled Roll action', async () => {
   assert.equal(run('UI.renderedBusy'), false);
   assert.equal(run('UI.rollControl'), true);
 });
+
+test('Stop Auto stays available while rolling and in battle', () => {
+  const run = game();
+  run("newRun('warrior'); UI.screen='run'; UI.auto=true; busy=true; UI.rolling=true");
+  assert.match(run('runHTML()'), /data-a="auto" aria-label="Stop Auto mode"/);
+  run("UI.rolling=false; B={foe:{boss:false,elite:false,hp:1,max:1,name:'Foe',icon:'👹'},st:stats(),msg:''}");
+  assert.match(run('runHTML()'), /data-a="auto" aria-label="Stop Auto mode"/);
+  run('ACT.auto()');
+  assert.equal(run('UI.auto'), false);
+  assert.doesNotMatch(run('runHTML()'), /aria-label="Stop Auto mode"/);
+});

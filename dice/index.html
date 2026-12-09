@@ -93,6 +93,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .dbtns button.main{font-size:3.1cqw}
 .dbtns .row{display:flex;gap:1.2cqw}.dbtns .row button{flex:1}
 .on-auto{background:#2f5a35!important;border-color:#5cc46a!important}
+.auto-stop{position:fixed;right:16px;bottom:max(20px,env(safe-area-inset-bottom));z-index:30;background:#842f35;border:2px solid #ff9a9a;color:#fff;font-weight:bold;box-shadow:0 6px 22px #000b}
 .log{background:#0c0911;border:1px solid #2a2238;border-radius:1.6cqw;padding:1cqw 1.6cqw;font-size:2cqw;height:12.5cqw;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;color:var(--dim)}
 .log div:last-child{color:var(--text)}
 .log .g{color:var(--gold)}.log .r{color:#ff8a80}.log .p{color:#c79bff}.log .gr{color:#8fe39a}
@@ -876,6 +877,7 @@ function runHTML(){
       <button class="chip" data-a="menu">☰</button>
     </div>
     <div class="board">${tiles}<div class="center">${B ? battleHTML() : centerHTML()}</div></div>
+    ${UI.auto ? '<button class="auto-stop" data-a="auto" aria-label="Stop Auto mode">⏹ Stop Auto</button>' : ''}
   </div>`;
 }
 function tileHTML(t, i, prev, path){
@@ -898,7 +900,7 @@ function centerHTML(){
   if(busy && !UI.rolling) ctrl = `<div class="dbtns"><button disabled>…</button></div>`;
   else if(UI.rolling) ctrl = `<div class="dbtns"><button disabled>Rolling…</button></div>`;
   else if(!R.die) ctrl = `<div class="dbtns"><button class="main" data-a="roll">🎲 Roll</button>
-      <div class="row"><button data-a="golden" ${R.gdice ? '' : 'disabled'} title="Choose your exact roll">🌟 Golden (${R.gdice})</button><button data-a="auto" class="${UI.auto ? 'on-auto' : ''}" title="Roll and move automatically">${UI.auto ? '⏸ Auto' : '▶ Auto'}</button></div></div>`;
+      <div class="row"><button data-a="golden" ${R.gdice ? '' : 'disabled'} title="Choose your exact roll">🌟 Golden (${R.gdice})</button><button data-a="auto" class="${UI.auto ? 'on-auto' : ''}" title="Roll and move automatically">${UI.auto ? '⏹ Stop Auto' : '▶ Auto'}</button></div></div>`;
   else ctrl = `<div class="dbtns"><button class="main" data-a="go">Go ▸ <small style="font-size:.7em">${preview}</small></button>
       <div class="row"><button data-a="reroll" ${R.rerolls ? '' : 'disabled'}>🎲 Reroll (${R.rerolls})</button><button data-a="golden" ${R.gdice ? '' : 'disabled'}>🌟 (${R.gdice})</button></div>
       <button data-a="auto" class="${UI.auto ? 'on-auto' : ''}">${UI.auto ? '⏸ Stop auto' : '▶ Auto'}</button></div>`;
