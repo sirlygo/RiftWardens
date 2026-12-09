@@ -43,11 +43,26 @@ test('Dice daily continues after the fifth boss', async () => {
 
 test('starting a daily run renders an enabled Roll action', async () => {
   const run = game();
-  run("UI.dailyIntent=true; UI.playerName='Tester'; dailyAccount=async()=>null; dailyRequest=async()=>({mode:'dice',day:new Date().toISOString().slice(0,10),seed:'DAILY-TEST',runId:'00000000-0000-0000-0000-000000000001'}); render=()=>{UI.renderedBusy=busy; UI.rollControl=runHTML().includes('data-a=\"roll\"')}");
+  run("UI.dailyIntent=true; UI.playerName='Tester'; dailyAccount=async name=>{UI.nameSent=name; return null}; dailyRequest=async()=>({mode:'dice',day:new Date().toISOString().slice(0,10),seed:'DAILY-TEST',runId:'00000000-0000-0000-0000-000000000001'}); render=()=>{UI.renderedBusy=busy; UI.rollControl=runHTML().includes('data-a=\"roll\"')}");
   await run("ACT.start('warrior')");
   assert.equal(run('UI.screen'), 'run');
   assert.equal(run('UI.renderedBusy'), false);
   assert.equal(run('UI.rollControl'), true);
+  assert.equal(run('UI.nameSent'), 'Tester');
+});
+
+test('start menu name is saved and used for the warden and leaderboard', async () => {
+  const run = game();
+  assert.match(run('titleHTML()'), /id="warden-name"[^>]*data-in="playerName"/);
+  run("UI.playerName='  Alice  '; M.seen=1; ACT.pick()");
+  assert.equal(run('UI.screen'), 'pick');
+  assert.doesNotMatch(run('pickHTML()'), /data-in="playerName"/);
+  await run("ACT.start('warrior')");
+  assert.equal(run('R.name'), 'Alice');
+  assert.match(run('runHTML()'), /Alice · Warrior/);
+  assert.equal(run("JSON.parse(localStorage.getItem('rwdice.meta.v1')).leaderboardName"), 'Alice');
+  run("UI.screen='title'; UI.playerName='Bob'; ACT.daily()");
+  assert.match(run('pickHTML()'), /Playing as <b>Bob<\/b>/);
 });
 
 test('Stop Auto stays available while rolling and in battle', () => {
