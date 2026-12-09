@@ -967,7 +967,7 @@ const ACT = {
       if(start.day !== new Date().toISOString().slice(0,10) || start.mode !== 'dice') throw new Error('The daily run reset. Try again.');
       M.leaderboardName = name; saveMeta();
       if(key) await ask('Save your Warden key', `<p>Save this key to recover your Rift Seals on another device.</p><code style="overflow-wrap:anywhere">${esc(key)}</code>`, [{label:'I saved it — start run',icon:'🔑'}]);
-      newRun(k, start); B = null; UI.screen = 'run'; UI.dailyStatus = ''; saveRun(); render();
+      newRun(k, start); B = null; busy = false; UI.screen = 'run'; UI.dailyStatus = ''; saveRun(); render();
       if(!M.seen){ M.seen = 1; saveMeta(); howTo(); }
     }catch(error){ toast(error.message); }
     finally{ busy = false; }

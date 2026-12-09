@@ -40,3 +40,12 @@ test('Dice daily continues after the fifth boss', async () => {
   assert.equal(run('R.floorsCleared'), 5);
   assert.equal(run('R.over'), false);
 });
+
+test('starting a daily run renders an enabled Roll action', async () => {
+  const run = game();
+  run("UI.dailyIntent=true; UI.playerName='Tester'; dailyAccount=async()=>null; dailyRequest=async()=>({mode:'dice',day:new Date().toISOString().slice(0,10),seed:'DAILY-TEST',runId:'00000000-0000-0000-0000-000000000001'}); render=()=>{UI.renderedBusy=busy; UI.rollControl=runHTML().includes('data-a=\"roll\"')}");
+  await run("ACT.start('warrior')");
+  assert.equal(run('UI.screen'), 'run');
+  assert.equal(run('UI.renderedBusy'), false);
+  assert.equal(run('UI.rollControl'), true);
+});
