@@ -58,9 +58,23 @@ test('Stop Auto stays available while rolling and in battle', () => {
   assert.equal(run('autoStopVisible()'), true);
   run("UI.rolling=false; B={foe:{boss:false,elite:false,hp:1,max:1,name:'Foe',icon:'👹'},st:stats(),msg:''}");
   assert.equal(run('autoStopVisible()'), true);
+  run('B=null; busy=false');
+  assert.doesNotMatch(run('centerHTML()'), /data-a="auto"/);
   run('ACT.auto()');
   assert.equal(run('UI.auto'), false);
   assert.equal(run('autoStopVisible()'), false);
+  assert.match(run('centerHTML()'), /data-a="auto"/);
+});
+
+test('Fast Forward has a persistent Normal Speed control', () => {
+  const run = game();
+  const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  assert.match(html, /<button id="speed-stop"[^>]*data-a="normalSpeed"[^>]*hidden>/);
+  run("newRun('warrior'); UI.screen='run'; UI.speed=2");
+  assert.equal(run('speedStopVisible()'), true);
+  run('ACT.normalSpeed()');
+  assert.equal(run('UI.speed'), 1);
+  assert.equal(run('speedStopVisible()'), false);
 });
 
 test('Auto resolves choices and equips stronger gear', async () => {
