@@ -64,7 +64,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .tile.done::after{content:"✓";position:absolute;bottom:3%;right:8%;font-size:2.2cqw;color:var(--green)}
 .tile.prev{box-shadow:0 0 0 .5cqw var(--gold),0 0 2.6cqw var(--gold);z-index:2}
 .tile.path{box-shadow:inset 0 0 0 .3cqw #e9b95566}
-.hero{position:absolute;inset:auto auto 4% 4%;width:52%;height:52%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3cf,#e9b955 45%,#8a5a12);display:flex;align-items:center;justify-content:center;font-size:3.6cqw;box-shadow:0 .4cqw 1cqw #000a,0 0 1.6cqw #e9b955aa;animation:hop .5s ease-out;z-index:3}
+.hero{position:absolute;inset:auto auto 5% 5%;width:76%;height:76%;box-sizing:border-box;border-radius:50%;border:max(2px,.4cqw) solid var(--token-accent);outline:max(1px,.18cqw) solid #ffe6a4;background:#21172b url('../assets/warden-portraits.webp') var(--token-x) 0 / 500% auto no-repeat;box-shadow:0 .5cqw 1.1cqw #000c,0 0 1.8cqw var(--token-accent),inset 0 0 .6cqw #0008;animation:hop .5s ease-out;z-index:3}
 @keyframes hop{0%{transform:translateY(-60%) scale(.9)}60%{transform:translateY(5%) scale(1.05)}100%{transform:none}}
 .center{grid-area:2/2/7/7;background:linear-gradient(180deg,#1d1729ee,#130f1cee);border:1px solid var(--line);border-radius:3cqw;padding:2.2cqw;display:flex;flex-direction:column;gap:1.6cqw;font-size:2.35cqw;overflow:hidden;position:relative;box-shadow:inset 0 0 6cqw #0008}
 .center .stage{text-align:center;font-family:Georgia,serif;font-size:2.8cqw;color:var(--tint)}
@@ -198,6 +198,7 @@ const CLASSES = {
   ranger: {name:'Ranger',  icon:'🏹', hp:44, atk:5, def:1, spd:125, crit:10, cost:150, every:4, skill:'Volley',     sdesc:'Every 4th attack looses 4 arrows at 70%.'},
   cleric: {name:'Cleric',  icon:'✝️', hp:48, atk:5, def:2, spd:95,  crit:5,  cost:220, every:3, skill:'Mending Light', sdesc:'Every 3rd attack also heals 18% of your max health.'}
 };
+const TOKENS = {warrior:['0%','#e98a50'], ranger:['25%','#91b86d'], mage:['50%','#79adf2'], rogue:['75%','#ba83d6'], cleric:['100%','#f2d48c']};
 const STAGES = [
   {name:'Ashen Outskirts', tint:'#e08a4f', foes:[['Grave Rat','🐀'],['Ash Ghoul','🧟'],['Cinder Bat','🦇']], boss:{name:'Marek the Gravecaller', icon:'💀', special:'drain', sdesc:'Drains your life to heal himself.'}},
   {name:'Fungal Hollows',  tint:'#9bd05a', foes:[['Spore Crawler','🕷️'],['Mycelid','🍄'],['Bog Leech','🪱']], boss:{name:'The Plague Mother', icon:'🦠', special:'poison', sdesc:'Covers you in stacking poison.'}},
@@ -923,10 +924,11 @@ function tileHTML(t, i, prev, path){
   let icon = TILES[t.type].icon, cls = 'tile t-' + t.type, badge = '';
   if(t.type === 'foe' || t.type === 'elite'){ icon = S.foes[t.foe][1]; if(t.type === 'elite') badge = '<b class="bd">★</b>'; }
   if(t.type === 'boss'){ if(gateOpen()){ icon = S.boss.icon; cls += ' open'; } else { icon = '🔒'; badge = `<b class="bd sm">lap ${GATE_LAP}</b>`; } }
-  if(t.done) cls += ' done';
+  if(t.done && i !== R.pos) cls += ' done';
   if(i === prev) cls += ' prev'; else if(path.includes(i)) cls += ' path';
   const tip = `${tileName(t)}: ${TILES[t.type].tip}`.replace(/"/g, '&quot;');
-  return `<div class="${cls}" style="grid-area:${r + 1}/${c + 1}" title="${tip}" data-a="tile:${i}"><span class="ti">${icon}</span>${badge}${i === R.pos ? `<div class="hero" ${busy ? '' : 'style="animation:none"'}>${CLASSES[R.cls].icon}</div>` : ''}</div>`;
+  const token = TOKENS[R.cls] || TOKENS.warrior;
+  return `<div class="${cls}" style="grid-area:${r + 1}/${c + 1}" title="${tip}" data-a="tile:${i}"><span class="ti">${icon}</span>${badge}${i === R.pos ? `<div class="hero" role="img" aria-label="${esc(R.name || 'Warden')} the ${CLASSES[R.cls].name}" style="--token-x:${token[0]};--token-accent:${token[1]};${busy ? '' : 'animation:none'}"></div>` : ''}</div>`;
 }
 function centerHTML(){
   const S = STAGES[R.stage - 1], st = stats(), c = CLASSES[R.cls];
