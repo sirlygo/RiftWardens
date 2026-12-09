@@ -41,8 +41,8 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:.25em .7em;font-size:14px;white-space:nowrap}
 .chip b{color:var(--gold)}
 .hud .sp{flex:1}
-.board{--sz:min(98vw,calc(100vh - 64px),760px);width:var(--sz);height:var(--sz);display:grid;grid-template:repeat(7,minmax(0,1fr))/repeat(7,minmax(0,1fr));gap:calc(var(--sz)*.007);container-type:size;position:relative}
-.tile{position:relative;border-radius:12%;background:linear-gradient(160deg,#2c2340,#1b1527);border:1px solid #3d3255;display:flex;align-items:center;justify-content:center;font-size:6.2cqw;cursor:help;transition:box-shadow .2s,filter .2s}
+.board{--sz:min(98vw,calc(100vh - 64px),760px);width:var(--sz);height:var(--sz);display:grid;grid-template:repeat(7,minmax(0,1fr))/repeat(7,minmax(0,1fr));gap:calc(var(--sz)*.007);padding:.6cqw;border:1px solid #6d543f;border-radius:3cqw;background:radial-gradient(circle at 50% 50%,#382a3a,#161019 65%,#463020);box-shadow:0 1.4cqw 3.5cqw #000a,inset 0 0 0 .35cqw #a5793c88;container-type:size;position:relative}
+.tile{position:relative;border-radius:12%;background:linear-gradient(160deg,#2c2340,#1b1527);border:1px solid #51425d;display:flex;align-items:center;justify-content:center;font-size:6.2cqw;cursor:help;box-shadow:inset 0 1px #ffffff1f,0 .45cqw .8cqw #0008;transition:box-shadow .2s,filter .2s,transform .2s}
 .tile .ti{filter:drop-shadow(0 2px 2px #0008)}
 .tile .bd{position:absolute;top:2%;right:6%;font-size:2.2cqw;color:var(--gold)}
 .tile .bd.sm{font-size:1.9cqw;color:var(--dim)}
@@ -63,8 +63,9 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 @keyframes pulse{50%{box-shadow:0 0 2.4cqw #ff4d6daa}}
 .tile.done{filter:grayscale(.85) brightness(.55)}
 .tile.done::after{content:"✓";position:absolute;bottom:3%;right:8%;font-size:2.2cqw;color:var(--green)}
-.tile.prev{box-shadow:0 0 0 .5cqw var(--gold),0 0 2.6cqw var(--gold);z-index:2}
-.tile.path{box-shadow:inset 0 0 0 .3cqw #e9b95566}
+.tile.current{border-color:#ffe4a1;box-shadow:0 0 0 .4cqw #e9b955,0 0 2.4cqw #e9b955aa;z-index:3}
+.tile.prev{border-color:#fff2c2;box-shadow:0 0 0 .55cqw var(--gold),0 0 2.8cqw var(--gold);z-index:2}
+.tile.path{box-shadow:inset 0 0 0 .45cqw #e9b955cc,0 0 .8cqw #e9b95566}
 .hero{position:absolute;inset:auto auto 5% 5%;width:76%;height:76%;box-sizing:border-box;border-radius:50%;border:max(2px,.4cqw) solid var(--token-accent);outline:max(1px,.18cqw) solid #ffe6a4;background-color:#21172b;background-image:var(--portrait-image);background-position:var(--token-x) top;background-size:500% auto;background-repeat:no-repeat;box-shadow:0 .5cqw 1.1cqw #000c,0 0 1.8cqw var(--token-accent),inset 0 0 .6cqw #0008;animation:hop .5s ease-out;z-index:3}
 @keyframes hop{0%{transform:translateY(-60%) scale(.9)}60%{transform:translateY(5%) scale(1.05)}100%{transform:none}}
 .center{grid-area:2/2/7/7;background:linear-gradient(180deg,#1d1729ee,#130f1cee);border:1px solid var(--line);border-radius:3cqw;padding:2.2cqw;display:flex;flex-direction:column;gap:1.6cqw;font-size:2.35cqw;overflow:hidden;position:relative;box-shadow:inset 0 0 6cqw #0008}
@@ -72,7 +73,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .center .stage small{display:block;font-family:system-ui,sans-serif;font-size:2.1cqw;color:var(--dim)}
 .warn{color:#ff7a8a;font-weight:700}
 .herobox{display:flex;gap:2cqw;align-items:center}
-.herobox .av{font-size:6cqw;width:9cqw;height:9cqw;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3cf,#e9b955 45%,#8a5a12);display:flex;align-items:center;justify-content:center;flex:none}
+.herobox .av{width:9cqw;height:9cqw;border-radius:50%;border:.35cqw solid var(--token-accent);background-color:#21172b;background-image:var(--portrait-image);background-position:var(--token-x) top;background-size:500% auto;background-repeat:no-repeat;box-shadow:0 0 1cqw var(--token-accent);flex:none}
 .herobox .inf{flex:1;display:flex;flex-direction:column;gap:.7cqw}
 .bar{position:relative;height:2.9cqw;background:#0b0810;border:1px solid #3a3050;border-radius:1.5cqw;overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#ff7a6e,#c0342c);transition:width .25s}
@@ -102,6 +103,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .speed-stop.stacked{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 52px)}
 .log{background:#0c0911;border:1px solid #2a2238;border-radius:1.6cqw;padding:1cqw 1.6cqw;font-size:2cqw;height:12.5cqw;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;color:var(--dim)}
 .log div:last-child{color:var(--text)}
+.mobile-log{display:none}
 .log .g{color:var(--gold)}.log .r{color:#ff8a80}.log .p{color:#c79bff}.log .gr{color:#8fe39a}
 /* battle */
 .battle{position:absolute;inset:0;padding:2.4cqw;display:flex;flex-direction:column;gap:1.6cqw;background:radial-gradient(ellipse at 50% 40%,#3a1626ee,#120a12f5)}
@@ -164,7 +166,21 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 .daily-row:first-child{color:var(--dim)}
 .daily-row span{overflow-wrap:anywhere}
 .daily-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-@media (max-width:520px){.chip{font-size:12px;padding:.2em .55em}}
+@media (max-width:520px){
+  .chip{font-size:12px;padding:.2em .55em}
+  .center{font-size:3cqw;gap:1.3cqw}
+  .center .stage{font-size:3.5cqw}
+  .center .stage small{font-size:2.6cqw}
+  .herobox .av{width:11cqw;height:11cqw}
+  .stats{font-size:2.7cqw}
+  .slot{font-size:2.5cqw}
+  .slot .si{font-size:4cqw}
+  .bar{height:3.5cqw}.bar span{font-size:2.5cqw;line-height:3.5cqw}
+  .dbtns button{font-size:3cqw;padding:1.4cqw 1.6cqw}
+  .dbtns button.main{font-size:3.6cqw}
+  .center .log{display:none}
+  .mobile-log{display:flex;width:min(98vw,760px);height:auto;min-height:64px;padding:8px 12px;border-radius:12px;font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -918,6 +934,7 @@ function runHTML(){
       <button class="chip" data-a="menu">☰</button>
     </div>
     <div class="board">${tiles}<div class="center">${B ? battleHTML() : centerHTML()}</div></div>
+    <div class="mobile-log log" aria-label="Recent events">${R.log.slice(-4).map(l => `<div class="${l[1]}">${l[0]}</div>`).join('')}</div>
   </div>`;
 }
 function tileHTML(t, i, prev, path){
@@ -926,6 +943,7 @@ function tileHTML(t, i, prev, path){
   if(t.type === 'foe' || t.type === 'elite'){ icon = S.foes[t.foe][1]; if(t.type === 'elite') badge = '<b class="bd">★</b>'; }
   if(t.type === 'boss'){ if(gateOpen()){ icon = S.boss.icon; cls += ' open'; } else { icon = '🔒'; badge = `<b class="bd sm">lap ${GATE_LAP}</b>`; } }
   if(t.done && i !== R.pos) cls += ' done';
+  if(i === R.pos) cls += ' current';
   if(i === prev) cls += ' prev'; else if(path.includes(i)) cls += ' path';
   const tip = `${tileName(t)}: ${TILES[t.type].tip}`.replace(/"/g, '&quot;');
   const token = TOKENS[R.cls] || TOKENS.warrior;
@@ -945,8 +963,9 @@ function centerHTML(){
   else ctrl = `<div class="dbtns"><button class="main" data-a="go">Go ▸ <small style="font-size:.7em">${preview}</small></button>
       <div class="row"><button data-a="reroll" ${R.rerolls ? '' : 'disabled'}>🎲 Reroll (${R.rerolls})</button><button data-a="golden" ${R.gdice ? '' : 'disabled'}>🌟 (${R.gdice})</button></div>
       ${UI.auto ? '' : '<button data-a="auto">▶ Auto</button>'}</div>`;
+  const token = TOKENS[R.cls] || TOKENS.warrior;
   return `<div class="stage">${S.name}<small>${R.daily ? 'Daily · ' : ''}Stage ${(R.floorsCleared || 0) + 1}${R.daily ? ' · ' + (R.floorsCleared || 0) + ' cleared' : '/5'} · Lap ${R.lap} · ${gateOpen() ? '<span class="warn">Boss Gate open</span>' : `gate opens on lap ${GATE_LAP}`}</small></div>
-    <div class="herobox"><div class="av">${c.icon}</div><div class="inf">
+    <div class="herobox"><div class="av" role="img" aria-label="${c.name} portrait" style="--token-x:${token[0]};--token-accent:${token[1]}"></div><div class="inf">
       <div style="display:flex;justify-content:space-between"><b>${esc(R.name || 'Warden')} · ${c.name} · Lv ${R.lvl}</b><span style="color:var(--dim)">${R.xp}/${xpNeed(R.lvl)} xp</span></div>
       <div class="bar"><i style="width:${hpPct}%"></i><span>${R.hp} / ${st.hp}</span></div>
       <div class="bar xp"><i style="width:${xpPct}%"></i></div>
