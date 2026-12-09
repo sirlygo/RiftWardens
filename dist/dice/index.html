@@ -161,6 +161,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 </head>
 <body>
 <div id="app"></div>
+<button id="auto-stop" class="auto-stop" data-a="auto" aria-label="Stop Auto mode" hidden>⏹ Stop Auto</button>
 <div id="modal"></div>
 <div id="toast"></div>
 <script>
@@ -398,6 +399,7 @@ async function doGo(){
   await moveSteps(n);
   busy = false;
   if(R.over){ finishRun(); return; }
+  if(UI.auto && R.hp < stats().hp * .35 && R.potions > 0) usePotion();
   saveRun(); render();
   if(UI.auto && !HEADLESS) setTimeout(() => { if(UI.auto && R && !R.over && !busy && UI.screen === 'run') doRoll(); }, 500 / UI.speed);
 }
@@ -569,11 +571,14 @@ async function shop(){
     {id:'egg', label: R.pet ? 'Pet Treats' : 'Pet Egg', icon: R.pet ? '🦴' : '🥚', cost:45 + 10 * R.stage, sub: R.pet ? 'Your pet gains a level (+35% power)' : 'Hatch a companion that fights beside you'}
   ];
   const bought = {};
+  let autoBuys = 0;
   for(;;){
+    if(UI.auto && autoBuys >= 2) break;
     const opts = items.map(it => ({label:`${it.label} — ${it.cost}g`, icon:it.icon, sub:bought[it.id] && it.id !== 'pot' ? 'Sold out' : it.sub, dis:R.gold < it.cost || (bought[it.id] && it.id !== 'pot'), rec:it.id === 'pot' && R.potions < 2}));
     opts.push({label:'Leave', icon:'👋', sub:`You have ${R.gold} gold`});
     const i = await ask('The Peddler', 'A hooded figure spreads out a blanket of wares. "Coin first, warden."', opts);
     if(i >= items.length) break;
+    if(UI.auto) autoBuys++;
     const it = items[i]; R.gold -= it.cost; bought[it.id] = 1;
     if(it.id === 'pot') R.potions++;
     if(it.id === 're') R.rerolls += 2;
@@ -640,7 +645,7 @@ async function battle(foe){
     if(B.hg >= 100){ B.hg -= 100; B.anim = 'h'; heroAct(); updateBattle(); await sleep(430); }
     if(foe.hp <= 0 || R.hp <= 0) break;
     if(B.fg >= 100){ B.fg -= 100; B.anim = 'f'; foeAct(); updateBattle(); await sleep(430); }
-    if(BOT && R.hp < B.st.hp * .35 && R.potions > 0) usePotion();
+    if((BOT || UI.auto) && R.hp < B.st.hp * .35 && R.potions > 0) usePotion();
   }
   const won = foe.hp <= 0 && R.hp > 0;
   if(!won){ R.over = true; R.cause = foe.name; }
@@ -744,8 +749,17 @@ function finishRun(){
 }
 
 /* ---------------- modal / toast ---------------- */
-function ask(title, body, opts, layout){
+async function ask(title, body, opts, layout){
   if(BOT) return Promise.resolve(BOT(title, opts, body));
+  if(UI.auto && UI.screen === 'run'){
+    await sleep(300);
+    if(UI.auto){
+      const available = opts.map((o, i) => o.dis ? -1 : i).filter(i => i >= 0);
+      if(title === 'The Peddler') return available[rnd(available.length)];
+      const recommended = available.find(i => opts[i].rec);
+      return recommended === undefined ? available[rnd(available.length)] : recommended;
+    }
+  }
   return new Promise(res => { UI.modal = {title, body, opts, res, layout}; renderModal(); });
 }
 function renderModal(){
@@ -774,11 +788,13 @@ function fx(side, text, cls, k){
 }
 
 /* ---------------- rendering ---------------- */
+function autoStopVisible(){ return UI.screen === 'run' && UI.auto; }
 function render(){
   if(HEADLESS) return;
   const app = $('#app');
   const f = {title:titleHTML, village:villageHTML, pick:pickHTML, run:runHTML, end:endHTML, leaderboard:leaderboardHTML}[UI.screen];
   app.innerHTML = f();
+  $('#auto-stop').hidden = !autoStopVisible();
   renderModal();
 }
 function titleHTML(){
@@ -877,7 +893,6 @@ function runHTML(){
       <button class="chip" data-a="menu">☰</button>
     </div>
     <div class="board">${tiles}<div class="center">${B ? battleHTML() : centerHTML()}</div></div>
-    ${UI.auto ? '<button class="auto-stop" data-a="auto" aria-label="Stop Auto mode">⏹ Stop Auto</button>' : ''}
   </div>`;
 }
 function tileHTML(t, i, prev, path){
@@ -998,6 +1013,7 @@ function howTo(){
     <li>On lap ${GATE_LAP} the <b>Boss Gate</b> opens. You can't walk past an open gate: be ready when you reach it. Beat the boss to descend. Five stages in all.</li>
     <li>Level up and visit shrines ✨ for blessings. Equip gear from chests 🎁, elites ★ and the peddler 🛒.</li>
     <li>When you fall, you keep <b>Embers</b> 🔥. Spend them in the <b>Village</b> on permanent upgrades and new classes.</li>
+    <li><b>Auto</b> rolls, moves, chooses blessings and events, shops, equips stronger gear, and uses potions when health is low. Tap <b>Stop Auto</b> to take control.</li>
     <li>Keys: <b>Space</b> rolls / goes, <b>R</b> rerolls, <b>P</b> drinks a potion, <b>A</b> toggles auto.</li></ul></div>`);
 }
 if(!HEADLESS){
@@ -1005,7 +1021,7 @@ if(!HEADLESS){
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if(!b || b.disabled) return;
     const [a, arg] = b.dataset.a.split(':');
-    if(UI.modal && a !== 'opt') return;
+    if(UI.modal && a !== 'opt' && a !== 'auto') return;
     if(ACT[a]) ACT[a](arg);
   });
   document.addEventListener('keydown', e => {

@@ -52,11 +52,48 @@ test('starting a daily run renders an enabled Roll action', async () => {
 
 test('Stop Auto stays available while rolling and in battle', () => {
   const run = game();
+  const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  assert.match(html, /<button id="auto-stop"[^>]*data-a="auto"[^>]*hidden>/);
   run("newRun('warrior'); UI.screen='run'; UI.auto=true; busy=true; UI.rolling=true");
-  assert.match(run('runHTML()'), /data-a="auto" aria-label="Stop Auto mode"/);
+  assert.equal(run('autoStopVisible()'), true);
   run("UI.rolling=false; B={foe:{boss:false,elite:false,hp:1,max:1,name:'Foe',icon:'👹'},st:stats(),msg:''}");
-  assert.match(run('runHTML()'), /data-a="auto" aria-label="Stop Auto mode"/);
+  assert.equal(run('autoStopVisible()'), true);
   run('ACT.auto()');
   assert.equal(run('UI.auto'), false);
-  assert.doesNotMatch(run('runHTML()'), /aria-label="Stop Auto mode"/);
+  assert.equal(run('autoStopVisible()'), false);
+});
+
+test('Auto resolves choices and equips stronger gear', async () => {
+  const run = game();
+  run("newRun('warrior'); UI.screen='run'; UI.auto=true");
+  assert.equal(await run("ask('Boss Gate','', [{label:'Fight'}])"), 0);
+  assert.equal(await run("ask('Chest','', [{label:'Equip',rec:true},{label:'Sell'}])"), 0);
+  assert.equal(await run("ask('Chest','', [{label:'Equip'},{label:'Sell',rec:true}])"), 1);
+  assert.equal(await run("ask('Event','', [{label:'Unavailable',dis:true},{label:'Available'}])"), 1);
+  await run("offerGear({slot:'w',rar:0,name:'Test Sword',atk:20},'Chest')");
+  assert.equal(run("R.gear.w.name"), 'Test Sword');
+  await run("offerGear({slot:'w',rar:0,name:'Weak Sword',atk:1},'Chest')");
+  assert.equal(run("R.gear.w.name"), 'Test Sword');
+});
+
+test('stopping Auto during a choice returns control to the player', async () => {
+  const run = game();
+  run("newRun('warrior'); UI.screen='run'; UI.auto=true; busy=true");
+  const choice = run("ask('Event','', [{label:'First'},{label:'Second'}])");
+  run('ACT.auto()');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(run('UI.modal.title'), 'Event');
+  run("ACT.opt('1')");
+  assert.equal(await choice, 1);
+});
+
+test('Auto completes shop and stage choices without waiting for input', async () => {
+  const run = game();
+  run("newRun('warrior'); UI.screen='run'; UI.auto=true; R.gold=1000");
+  await run('shop()');
+  assert.equal(run('UI.modal'), null);
+  await run('stageClear()');
+  assert.equal(run('R.stage'), 2);
+  assert.equal(run('UI.modal'), null);
 });
