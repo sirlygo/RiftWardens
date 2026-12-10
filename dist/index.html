@@ -35,6 +35,8 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0;letter-spacin
 @keyframes float{50%{transform:translateY(-8px) rotate(8deg)}}
 .ember{color:var(--orange);font-weight:700}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:14px}
+.pick-screen{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.pick-screen .card button{width:100%;min-height:52px;margin-top:auto;touch-action:manipulation}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
 .card .ic{font-size:38px}
 .pick-art{width:min(100%,240px);aspect-ratio:3/4;align-self:center;border:2px solid var(--portrait-accent);border-radius:12px;background-color:#21172b;background-image:var(--portrait-image);background-position:var(--portrait-x) top;background-size:500% auto;background-repeat:no-repeat;box-shadow:0 8px 22px #0008,inset 0 -16px 24px #0008}
@@ -874,7 +876,7 @@ function titleHTML(){
   </div>`;
 }
 function pickHTML(){
-  return `<div class="wrap"><div class="topbar"><h2>${UI.dailyIntent ? 'Daily Endless Run' : 'Choose your warden'}</h2><div><span class="chip">🔥 <b>${M.embers}</b> Embers</span> <button data-a="title">← Back</button></div></div>
+  return `<div class="wrap pick-screen"><div class="topbar"><h2>${UI.dailyIntent ? 'Daily Endless Run' : 'Choose your warden'}</h2><div><span class="chip">🔥 <b>${M.embers}</b> Embers</span> <button data-a="title">← Back</button></div></div>
   ${UI.dailyIntent ? `<p class="st">Everyone gets the same UTC daily seed. Clear as many stages as you can, then bank your score or play until you fall. Replay freely; your best attempt counts. The top three earn 100, 60, and 30 Rift Seals for future cosmetics. Playing as <b>${esc(UI.playerName.trim() || 'Warden')}</b>.</p>` : ''}
   ${UI.startingDaily ? '<p class="st" role="status">Starting your daily run…</p>' : ''}
   ${UI.dailyStartError ? `<p class="warn" role="alert">Daily run could not start: ${esc(UI.dailyStartError)}</p>` : ''}
