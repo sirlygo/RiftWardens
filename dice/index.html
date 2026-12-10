@@ -863,10 +863,9 @@ function titleHTML(){
     <div class="sub">Roll the die. Walk the ring. Fight whatever you land on. Clear five stages of the Hollow Deep, and bring Embers home to rebuild the village when you fall.</div>
     <div class="name-entry"><label for="warden-name">Your warden name</label><input class="daily-input" id="warden-name" data-in="playerName" maxlength="20" value="${esc(UI.playerName)}" autocomplete="nickname" aria-label="Your warden name"><small>Shown in your runs and on the daily leaderboard.</small></div>
     <div class="btns">
-      ${saved ? `<button class="main" data-a="continue">▶ Continue run <small>(${CLASSES[saved.cls].name}, stage ${saved.stage})</small></button>` : ''}
+      ${saved ? `<button data-a="continue">▶ Continue run <small>(${CLASSES[saved.cls].name}, stage ${saved.stage})</small></button>` : ''}
       ${dailySaved?.dailyDay === today ? `<button data-a="continueDaily">▶ Continue daily run <small>(${CLASSES[dailySaved.cls].name}, ${dailySaved.floorsCleared || 0} stages cleared)</small></button>` : ''}
-      <button class="${saved ? '' : 'main'}" data-a="pick">⚔️ New run</button>
-      <button data-a="daily">📅 Daily Endless Run</button>
+      <button class="main" data-a="daily">📅 Daily Endless Run</button>
       <button data-a="leaderboard">🏆 Daily Leaderboard</button>
       ${localStorage.getItem(DAILY_PENDING_KEY) ? '<button data-a="retryDaily">↻ Retry daily score</button>' : ''}
       <button data-a="village">🏘️ Village <span class="ember">(${M.embers} 🔥)</span></button>
@@ -907,7 +906,7 @@ function endHTML(){
     <p style="color:var(--dim)">${won ? `${esc(R.name || 'Warden')} the ${CLASSES[R.cls].name} defeated The Hollow and closed the rift.` : `${esc(R.name || 'Warden')} the ${CLASSES[R.cls].name} was felled by ${R.cause} in the ${STAGES[R.stage-1].name}.`}</p>
     <div class="endgrid"><div>Stages cleared<b>${R.floorsCleared || 0}</b></div><div>Rolls<b>${R.turns}</b></div><div>Kills<b>${R.kills}</b></div><div>Bosses<b>${R.bosses}</b></div><div>Embers earned<b class="ember">+${R.embersEarned} 🔥</b></div></div>
     ${R.daily ? `<p class="st">${esc(UI.dailyStatus || 'Submitting daily score…')}</p>${UI.dailyStatus.startsWith('Score not submitted') ? '<button data-a="retryDaily">Retry submission</button>' : ''}` : ''}
-    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="main" data-a="village">🏘️ Spend Embers</button><button data-a="${R.daily ? 'daily' : 'pick'}">${R.daily ? '📅 Play daily again' : '⚔️ New run'}</button>${R.daily ? '<button data-a="leaderboard">🏆 Leaderboard</button>' : ''}<button data-a="title">Title</button></div></div>`;
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="main" data-a="village">🏘️ Spend Embers</button><button data-a="daily">📅 Play daily again</button>${R.daily ? '<button data-a="leaderboard">🏆 Leaderboard</button>' : ''}<button data-a="title">Title</button></div></div>`;
 }
 async function loadLeaderboard(day){
   UI.boardDay = day; UI.board = null; UI.boardError = ''; render();
