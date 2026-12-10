@@ -217,7 +217,7 @@ function random(){ if(!R?.daily) return Math.random(); R.rs = (Math.imul(R.rs, 1
 const rnd = n => Math.floor(random() * n);
 const pick = a => a[rnd(a.length)];
 const shuffle = a => { for(let i = a.length - 1; i > 0; i--){ const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const UI = {screen:'title', modal:null, speed:1, auto:false, face:1, rolling:false, gold:false, dailyIntent:false, playerName:'', board:null, boardDay:null, boardError:'', me:null, dailyStatus:'', dailySync:null, keyInput:''};
+const UI = {screen:'title', modal:null, speed:1, auto:false, face:1, rolling:false, gold:false, dailyIntent:false, dailyStartError:'', startingDaily:false, playerName:'', board:null, boardDay:null, boardError:'', me:null, dailyStatus:'', dailySync:null, keyInput:''};
 let R = null, B = null, busy = false, BOT = null;
 const sleep = ms => (HEADLESS ? Promise.resolve() : new Promise(r => setTimeout(r, ms / UI.speed)));
 
@@ -876,13 +876,15 @@ function titleHTML(){
 function pickHTML(){
   return `<div class="wrap"><div class="topbar"><h2>${UI.dailyIntent ? 'Daily Endless Run' : 'Choose your warden'}</h2><div><span class="chip">🔥 <b>${M.embers}</b> Embers</span> <button data-a="title">← Back</button></div></div>
   ${UI.dailyIntent ? `<p class="st">Everyone gets the same UTC daily seed. Clear as many stages as you can, then bank your score or play until you fall. Replay freely; your best attempt counts. The top three earn 100, 60, and 30 Rift Seals for future cosmetics. Playing as <b>${esc(UI.playerName.trim() || 'Warden')}</b>.</p>` : ''}
+  ${UI.startingDaily ? '<p class="st" role="status">Starting your daily run…</p>' : ''}
+  ${UI.dailyStartError ? `<p class="warn" role="alert">Daily run could not start: ${esc(UI.dailyStartError)}</p>` : ''}
   ${loadRun(UI.dailyIntent) ? '<p class="warn" style="font-size:13px">Starting a new run will abandon your saved run in this mode.</p>' : ''}
   <div class="cards">${Object.entries(CLASSES).map(([k, c]) => {
     const own = M.cls[k];
     return `<div class="card ${own ? '' : 'locked'}"><div class="pick-art" role="img" aria-label="${c.name} portrait" style="--portrait-x:${TOKENS[k][0]};--portrait-accent:${TOKENS[k][1]}"></div><h3>${c.name}</h3>
       <div class="st">❤️ ${c.hp} · ⚔️ ${c.atk} · 🛡️ ${c.def} · 💨 ${c.spd} · 🎯 ${c.crit}%</div>
       <div><b>${c.skill}:</b> <span class="st">${c.sdesc}</span></div>
-      ${own ? `<button class="main" data-a="start:${k}">${UI.dailyIntent ? 'Start daily' : 'Begin'}</button>` : `<button data-a="unlock:${k}" ${M.embers < c.cost ? 'disabled' : ''}>🔒 Unlock for ${c.cost} 🔥</button>`}
+      ${own ? `<button class="main" data-a="start:${k}" ${UI.startingDaily ? 'disabled' : ''}>${UI.startingDaily ? 'Starting…' : UI.dailyIntent ? 'Start daily' : 'Begin'}</button>` : `<button data-a="unlock:${k}" ${M.embers < c.cost || UI.startingDaily ? 'disabled' : ''}>🔒 Unlock for ${c.cost} 🔥</button>`}
     </div>`; }).join('')}</div></div>`;
 }
 function villageHTML(){
@@ -1025,8 +1027,8 @@ function checkWardenName(){
 }
 const ACT = {
   title(){ UI.screen = 'title'; render(); },
-  pick(){ if(!checkWardenName()) return; UI.dailyIntent = false; UI.screen = 'pick'; render(); },
-  daily(){ if(!checkWardenName()) return; UI.dailyIntent = true; UI.screen = 'pick'; render(); },
+  pick(){ if(!checkWardenName()) return; UI.dailyIntent = false; UI.dailyStartError = ''; UI.screen = 'pick'; render(); },
+  daily(){ if(!checkWardenName()) return; UI.dailyIntent = true; UI.dailyStartError = ''; UI.screen = 'pick'; render(); },
   leaderboard(){ UI.screen = 'leaderboard'; loadLeaderboard(new Date().toISOString().slice(0,10)); },
   boardToday(){ loadLeaderboard(new Date().toISOString().slice(0,10)); },
   boardYesterday(){ loadLeaderboard(new Date(Date.now()-86400000).toISOString().slice(0,10)); },
@@ -1039,11 +1041,12 @@ const ACT = {
   continue(){ R = loadRun(); if(!R) return; B = null; busy = false; R.die = 0; UI.screen = 'run'; render(); },
   continueDaily(){ R = loadRun(true); if(!R || R.dailyDay !== new Date().toISOString().slice(0,10)) return; B = null; busy = false; R.die = 0; UI.screen = 'run'; render(); },
   async start(k){
+    if(UI.startingDaily || !M.cls[k] || !CLASSES[k]) return;
     const name = checkWardenName();
     if(!name) return;
     UI.playerName = name; M.leaderboardName = name; saveMeta();
     if(!UI.dailyIntent){ newRun(k); B = null; busy = false; UI.screen = 'run'; saveRun(); render(); if(!M.seen){ M.seen = 1; saveMeta(); howTo(); } return; }
-    busy = true;
+    busy = true; UI.startingDaily = true; UI.dailyStartError = ''; render();
     try{
       const key = await dailyAccount(name);
       const start = await dailyRequest('/v1/runs/start', {mode:'dice',partySize:1});
@@ -1051,8 +1054,8 @@ const ACT = {
       if(key) await ask('Save your Warden key', `<p>Save this key to recover your Rift Seals on another device.</p><code style="overflow-wrap:anywhere">${esc(key)}</code>`, [{label:'I saved it — start run',icon:'🔑'}]);
       newRun(k, start); B = null; busy = false; UI.screen = 'run'; UI.dailyStatus = ''; saveRun(); render();
       if(!M.seen){ M.seen = 1; saveMeta(); howTo(); }
-    }catch(error){ toast(error.message); }
-    finally{ busy = false; }
+    }catch(error){ UI.dailyStartError = error.message || 'The leaderboard is unavailable. Please try again.'; toast(UI.dailyStartError); }
+    finally{ busy = false; UI.startingDaily = false; if(UI.screen === 'pick') render(); }
   },
   unlock(k){ const c = CLASSES[k]; if(M.embers < c.cost) return; M.embers -= c.cost; M.cls[k] = 1; saveMeta(); render(); },
   build(k){ const c = bcost(k); if(M.embers < c || M.b[k] >= BUILD[k].max) return; M.embers -= c; M.b[k]++; saveMeta(); render(); },

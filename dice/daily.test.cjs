@@ -43,12 +43,34 @@ test('Dice daily continues after the fifth boss', async () => {
 
 test('starting a daily run renders an enabled Roll action', async () => {
   const run = game();
-  run("UI.dailyIntent=true; UI.playerName='Tester'; dailyAccount=async name=>{UI.nameSent=name; return null}; dailyRequest=async()=>({mode:'dice',day:new Date().toISOString().slice(0,10),seed:'DAILY-TEST',runId:'00000000-0000-0000-0000-000000000001'}); render=()=>{UI.renderedBusy=busy; UI.rollControl=runHTML().includes('data-a=\"roll\"')}");
+  run("UI.dailyIntent=true; UI.playerName='Tester'; dailyAccount=async name=>{UI.nameSent=name; return null}; dailyRequest=async()=>({mode:'dice',day:new Date().toISOString().slice(0,10),seed:'DAILY-TEST',runId:'00000000-0000-0000-0000-000000000001'}); render=()=>{if(UI.screen==='run'){UI.renderedBusy=busy; UI.rollControl=runHTML().includes('data-a=\"roll\"')}}");
   await run("ACT.start('warrior')");
   assert.equal(run('UI.screen'), 'run');
   assert.equal(run('UI.renderedBusy'), false);
   assert.equal(run('UI.rollControl'), true);
   assert.equal(run('UI.nameSent'), 'Tester');
+});
+
+test('Cleric daily start shows progress and enters a playable run', async () => {
+  const run = game();
+  run("M.cls.cleric=1; UI.screen='pick'; UI.dailyIntent=true; UI.playerName='Cleric QA'; M.seen=1; let release; dailyAccount=()=>new Promise(resolve=>{release=resolve}); dailyRequest=async()=>({mode:'dice',day:new Date().toISOString().slice(0,10),seed:'DAILY-TEST',runId:'00000000-0000-0000-0000-000000000001'})");
+  const start = run("ACT.start('cleric')");
+  assert.equal(run('UI.startingDaily'), true);
+  assert.match(run('pickHTML()'), /Starting your daily run/);
+  run('release(null)');
+  await start;
+  assert.equal(run('UI.screen'), 'run');
+  assert.equal(run('R.cls'), 'cleric');
+  assert.match(run('runHTML()'), /data-a="roll"/);
+});
+
+test('daily start failure stays visible and can be retried', async () => {
+  const run = game();
+  run("M.cls.cleric=1; UI.screen='pick'; UI.dailyIntent=true; UI.playerName='Cleric QA'; dailyAccount=async()=>{throw Error('Connection failed')}");
+  await run("ACT.start('cleric')");
+  assert.equal(run('UI.startingDaily'), false);
+  assert.match(run('pickHTML()'), /Daily run could not start: Connection failed/);
+  assert.match(run('pickHTML()'), /data-a="start:cleric"/);
 });
 
 test('start menu name is saved and used for the warden and leaderboard', async () => {
